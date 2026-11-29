@@ -14,11 +14,9 @@ from gtts import gTTS
 DB_FILE = "users.db"
 
 def hash_password(password: str) -> str:
-    """Mengenkripsi password menggunakan SHA-256"""
     return hashlib.sha256(password.encode('utf-8')).hexdigest()
 
 def init_db():
-    """Inisialisasi database SQLite dan membuat akun Administrator default"""
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
     cursor.execute("""
@@ -71,7 +69,7 @@ def get_all_users():
 def add_new_user(username, password, role):
     username = username.strip()
     if not username or not password:
-        return False, "Username dan password tidak boleh kosong."
+        return False, "Username and password cannot be empty."
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
     try:
@@ -81,40 +79,40 @@ def add_new_user(username, password, role):
         """, (username, hash_password(password), role, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
         conn.commit()
         conn.close()
-        return True, f"User '{username}' berhasil ditambahkan!"
+        return True, f"User '{username}' successfully registered!"
     except sqlite3.IntegrityError:
         conn.close()
-        return False, f"Username '{username}' sudah terdaftar."
+        return False, f"Username '{username}' already exists."
 
 def delete_user(username):
     if username == "Galunk":
-        return False, "Akun Administrator Utama (Galunk) tidak dapat dihapus!"
+        return False, "Master Administrator ('Galunk') cannot be deleted!"
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
     cursor.execute("DELETE FROM users WHERE username = ?", (username,))
     conn.commit()
     conn.close()
-    return True, f"User '{username}' berhasil dihapus."
+    return True, f"User '{username}' successfully deleted."
 
 def update_user_password(username, new_password):
     if not new_password:
-        return False, "Password baru tidak boleh kosong."
+        return False, "New password cannot be empty."
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET password_hash = ? WHERE username = ?", (hash_password(new_password), username))
     conn.commit()
     conn.close()
-    return True, f"Password untuk '{username}' berhasil diperbarui."
+    return True, f"Password for '{username}' updated successfully."
 
 def update_user_role(username, new_role):
     if username == "Galunk" and new_role != "Admin":
-        return False, "Role Administrator Utama tidak dapat diubah."
+        return False, "Master Administrator role cannot be modified."
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET role = ? WHERE username = ?", (new_role, username))
     conn.commit()
     conn.close()
-    return True, f"Role user '{username}' diubah menjadi '{new_role}'."
+    return True, f"Role for '{username}' changed to '{new_role}'."
 
 init_db()
 
@@ -205,15 +203,6 @@ st.markdown("""
         box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4);
     }
     
-    .flashcard {
-        background: rgba(30, 41, 59, 0.9);
-        border-left: 5px solid #38bdf8;
-        border-radius: 12px;
-        padding: 1.2rem;
-        margin-bottom: 1rem;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    }
-    
     .audio-player-card {
         background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.9));
         border: 1px solid rgba(56, 189, 248, 0.3);
@@ -236,7 +225,181 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+# --- BILINGUAL DICTIONARY (ID & EN) ---
+TRANSLATIONS = {
+    "id": {
+        "app_title": "StreamSense AI Ultimate Intelligence",
+        "app_sub": "Ubah video & live stream berjam-jam jadi Rangkuman Eksekutif, Peta Konsep Visual (Mind Map), Audio Podcast Suara AI, dan Kartu Belajar Cerdas.",
+        "login_sub": "Platform Intelijen Video & AI Agent Terlengkap.",
+        "login_heading": "🔐 Masuk ke Akun",
+        "username_label": "Username",
+        "username_ph": "Masukkan username Anda",
+        "password_label": "Password",
+        "password_ph": "Masukkan password Anda",
+        "login_btn": "Masuk Sekarang 🚀",
+        "login_empty": "⚠️ Username dan password wajib diisi!",
+        "login_success": "Selamat datang kembali, ",
+        "login_failed": "❌ Username atau password salah. Silakan coba lagi.",
+        "user_label": "👤 Pengguna",
+        "role_admin": "🛡️ Administrator",
+        "role_member": "👤 Member",
+        "status_label": "Status",
+        "logout_btn": "🚪 Keluar",
+        "nav_heading": "🧭 Menu Navigasi",
+        "nav_intel": "⚡ Intelijen Video & AI",
+        "nav_admin": "👥 Pengelolaan User (Admin)",
+        "ai_ready": "🟢 Gemini AI Agent: Siap & Aktif",
+        "current_video": "📺 Video Saat Ini",
+        "new_video_btn": "🔄 Analisis Video Baru",
+        "duration": "Durasi",
+        "total_words": "Total Kata",
+        "language": "Bahasa",
+        "persona_label": "🎭 Pilih Gaya Rangkuman (Persona):",
+        "target_lang_label": "🌐 Bahasa Hasil Rangkuman:",
+        "input_mode_label": "Pilih Metode Input:",
+        "mode_auto": "🔗 Link YouTube (Otomatis)",
+        "mode_manual": "📝 Tempel Teks Transkrip Manual",
+        "url_ph": "https://www.youtube.com/watch?v=... atau https://www.youtube.com/live/...",
+        "analyze_btn": "⚡ Analisis Sekarang",
+        "url_invalid": "❌ Format URL YouTube tidak valid. Pastikan link benar.",
+        "apikey_missing": "❌ Gemini API Key belum terpasang. Periksa sidebar atau secrets.",
+        "status_processing": "🚀 AI Agent sedang memproses seluruh tayangan...",
+        "status_step1": "1️⃣ Memeriksa transkrip percakapan YouTube...",
+        "status_step2": "2️⃣ Menganalisis konten & menyusun Mind Map serta Flashcards...",
+        "status_direct": "ℹ️ Mengaktifkan Google Gemini Direct Video Engine...",
+        "status_step3": "3️⃣ Menghasilkan Suara Narasi Audio Podcast AI...",
+        "status_done": "✅ Analisis Selesai! Semua fitur telah aktif.",
+        "manual_label": "Tempelkan Teks Transkrip Video di sini:",
+        "manual_ph": "Tempel transkrip YouTube yang Anda salin di sini...",
+        "manual_title": "Judul / Topik Video (Opsional):",
+        "manual_btn": "⚡ Rangkum Transkrip Manual Ini",
+        "metric_duration": "⏱️ Total Durasi",
+        "metric_words": "📝 Kata Terekam",
+        "metric_reading": "☕ Waktu Baca Asli",
+        "metric_ai": "⚡ Waktu Rangkuman",
+        "tab_summary": "📋 Rangkuman Teks",
+        "tab_audio": "🎧 Dengar Audio AI",
+        "tab_mindmap": "🧠 Mind Map Visual",
+        "tab_flashcards": "📇 Flashcards Belajar",
+        "tab_agent": "🤖 Tanya AI Agent",
+        "tab_transcript": "📜 Transkrip & Ekspor",
+        "audio_title": "🎧 Dengar Rangkuman Suara AI (Audio Recap)",
+        "audio_sub": "Dengarkan ringkasan inti video ini sambil beraktivitas, naik motor, atau santai tanpa harus membaca layar.",
+        "audio_card_title": "🔊 Pemutar Suara Rangkuman AI",
+        "audio_card_sub": "Klik tombol play untuk mendengarkan narasi AI dari video ini:",
+        "download_audio": "📥 Unduh Audio Rangkuman (.mp3)",
+        "mindmap_title": "🧠 Peta Konsep Visual (Mind Map)",
+        "mindmap_sub": "Diagram alur pikiran yang memetakan ide utama dan sub-topik video secara grafis.",
+        "flashcards_title": "📇 Flashcards & Kuis Ujian Interaktif",
+        "flashcards_sub": "Uji pemahaman Anda terhadap materi video ini dengan kartu tanya jawab interaktif.",
+        "agent_title": "🤖 Diskusikan Video Ini dengan AI Agent",
+        "agent_sub": "AI Agent telah mempelajari seluruh materi video ini dan siap menjawab apa pun.",
+        "quick_actions": "⚡ Pilihan Cepat (Klik untuk membuat):",
+        "btn_twitter": "📱 Buat Thread Twitter/X",
+        "btn_email": "📧 Buat Email Rangkuman Tim",
+        "btn_quotes": "💬 Kutipan / Quotes Terbaik",
+        "btn_quiz": "❓ Buat 5 Soal Kuis (Q&A)",
+        "chat_ph": "Tanyakan apa saja seputar video ini (misal: di menit berapa dia bahas X?)...",
+        "export_title": "📥 Ekspor Hasil Rangkuman & Data",
+        "download_md": "📄 Unduh Rangkuman Teks (.md)",
+        "download_txt": "📜 Unduh Transkrip Lengkap (.txt)",
+        "search_transcript": "🔍 Cari kata kunci percakapan:",
+        "search_ph": "Ketik kata yang ingin Anda cari...",
+        "admin_title": "👥 Panel Pengelolaan User",
+        "admin_sub": "Kelola akun pengguna, hak akses, dan keamanan platform StreamSense AI secara mandiri.",
+        "tab_users": "📋 Daftar Semua User",
+        "tab_add_user": "➕ Tambah User Baru",
+        "tab_manage_user": "⚙️ Kelola & Hapus User"
+    },
+    "en": {
+        "app_title": "StreamSense AI Ultimate Intelligence",
+        "app_sub": "Transform hours of YouTube videos & live streams into Executive Summaries, Visual Mind Maps, AI Audio Podcasts, and Smart Study Flashcards.",
+        "login_sub": "The Ultimate Video Intelligence & AI Agent Platform.",
+        "login_heading": "🔐 Account Login",
+        "username_label": "Username",
+        "username_ph": "Enter your username",
+        "password_label": "Password",
+        "password_ph": "Enter your password",
+        "login_btn": "Sign In Now 🚀",
+        "login_empty": "⚠️ Username and password are required!",
+        "login_success": "Welcome back, ",
+        "login_failed": "❌ Invalid username or password. Please try again.",
+        "user_label": "👤 User",
+        "role_admin": "🛡️ Administrator",
+        "role_member": "👤 Member",
+        "status_label": "Status",
+        "logout_btn": "🚪 Logout",
+        "nav_heading": "🧭 Navigation Menu",
+        "nav_intel": "⚡ Video Intelligence & AI",
+        "nav_admin": "👥 User Management (Admin)",
+        "ai_ready": "🟢 Gemini AI Agent: Ready & Active",
+        "current_video": "📺 Current Video",
+        "new_video_btn": "🔄 Analyze New Video",
+        "duration": "Duration",
+        "total_words": "Total Words",
+        "language": "Language",
+        "persona_label": "🎭 Select Summary Persona:",
+        "target_lang_label": "🌐 Summary Output Language:",
+        "input_mode_label": "Select Input Method:",
+        "mode_auto": "🔗 YouTube Link (Automatic)",
+        "mode_manual": "📝 Paste Raw Transcript (Manual)",
+        "url_ph": "https://www.youtube.com/watch?v=... or https://www.youtube.com/live/...",
+        "analyze_btn": "⚡ Analyze Now",
+        "url_invalid": "❌ Invalid YouTube URL format. Please verify the link.",
+        "apikey_missing": "❌ Gemini API Key not found. Please check sidebar or secrets.",
+        "status_processing": "🚀 AI Agent is analyzing the full stream...",
+        "status_step1": "1️⃣ Checking YouTube transcript data...",
+        "status_step2": "2️⃣ Analyzing content, generating Mind Map & Flashcards...",
+        "status_direct": "ℹ️ Activating Google Gemini Direct Video Engine...",
+        "status_step3": "3️⃣ Generating AI Audio Podcast Narration...",
+        "status_done": "✅ Analysis Complete! All features are active.",
+        "manual_label": "Paste Transcript Text here:",
+        "manual_ph": "Paste copied transcript or text notes here...",
+        "manual_title": "Video Title / Topic (Optional):",
+        "manual_btn": "⚡ Summarize This Manual Transcript",
+        "metric_duration": "⏱️ Total Duration",
+        "metric_words": "📝 Words Recorded",
+        "metric_reading": "☕ Original Read Time",
+        "metric_ai": "⚡ AI Summary Time",
+        "tab_summary": "📋 Text Summary",
+        "tab_audio": "🎧 AI Audio Recap",
+        "tab_mindmap": "🧠 Visual Mind Map",
+        "tab_flashcards": "📇 Study Flashcards",
+        "tab_agent": "🤖 Chat with AI Agent",
+        "tab_transcript": "📜 Transcript & Export",
+        "audio_title": "🎧 Listen to AI Voice Recap (Audio Podcast)",
+        "audio_sub": "Listen to the executive summary while on the go, walking, or resting without looking at your screen.",
+        "audio_card_title": "🔊 AI Voice Summary Player",
+        "audio_card_sub": "Click play to listen to the AI narration of this video:",
+        "download_audio": "📥 Download Audio (.mp3)",
+        "mindmap_title": "🧠 Visual Concept Map (Mind Map)",
+        "mindmap_sub": "Visual diagram mapping core concepts and sub-topics at a glance.",
+        "flashcards_title": "📇 Interactive Study Flashcards & Quiz",
+        "flashcards_sub": "Test your mastery of this video material with interactive Q&A cards.",
+        "agent_title": "🤖 Discuss This Video with AI Agent",
+        "agent_sub": "The AI Agent has thoroughly analyzed this video and is ready to answer anything.",
+        "quick_actions": "⚡ Quick Prompts (Click to create):",
+        "btn_twitter": "📱 Create Twitter/X Thread",
+        "btn_email": "📧 Draft Team Email Summary",
+        "btn_quotes": "💬 Top Inspirational Quotes",
+        "btn_quiz": "❓ 5 Q&A Quiz Questions",
+        "chat_ph": "Ask anything about this video (e.g. at what minute did he discuss X?)...",
+        "export_title": "📥 Export Summary & Raw Data",
+        "download_md": "📄 Download Text Summary (.md)",
+        "download_txt": "📜 Download Full Transcript (.txt)",
+        "search_transcript": "🔍 Search spoken dialogue:",
+        "search_ph": "Type keyword to find...",
+        "admin_title": "👥 User Management Panel",
+        "admin_sub": "Manage users, access permissions, and security for the StreamSense AI platform.",
+        "tab_users": "📋 All Registered Users",
+        "tab_add_user": "➕ Add New User",
+        "tab_manage_user": "⚙️ Manage & Delete User"
+    }
+}
+
 # --- SESSION STATE INITIALIZATION ---
+if "ui_lang" not in st.session_state:
+    st.session_state.ui_lang = "id"
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 if "username" not in st.session_state:
@@ -246,37 +409,52 @@ if "role" not in st.session_state:
 if "app_nav" not in st.session_state:
     st.session_state.app_nav = "Intelligence"
 
+def t(key):
+    lang = st.session_state.get("ui_lang", "id")
+    return TRANSLATIONS.get(lang, TRANSLATIONS["id"]).get(key, key)
+
 # --- LOGIN SCREEN IF NOT AUTHENTICATED ---
 if not st.session_state.logged_in:
     col_l1, col_l2, col_l3 = st.columns([1, 1.3, 1])
     with col_l2:
-        st.markdown("""
-        <div style="text-align: center; margin-top: 2rem; margin-bottom: 1.5rem;">
+        # Language Switcher on Login Page!
+        col_lang1, col_lang2 = st.columns([2, 1.2])
+        with col_lang2:
+            login_lang = st.selectbox(
+                "Language / Bahasa:",
+                ["🇮🇩 Indonesia", "🇬🇧 English"],
+                index=0 if st.session_state.ui_lang == "id" else 1,
+                label_visibility="collapsed"
+            )
+            st.session_state.ui_lang = "id" if "Indonesia" in login_lang else "en"
+            
+        st.markdown(f"""
+        <div style="text-align: center; margin-top: 1.5rem; margin-bottom: 1.5rem;">
             <div style="font-size: 3rem; margin-bottom: 0.5rem;">⚡</div>
             <h1 style="font-size: 2.2rem; font-weight: 800; background: linear-gradient(90deg, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">StreamSense AI</h1>
-            <p style="color: #94a3b8; font-size: 0.95rem;">Platform Intelijen Video & AI Agent Terlengkap.</p>
+            <p style="color: #94a3b8; font-size: 0.95rem;">{t("login_sub")}</p>
         </div>
         """, unsafe_allow_html=True)
         
         with st.form("login_form", clear_on_submit=False):
-            st.markdown("### 🔐 Masuk ke Akun")
-            input_username = st.text_input("Username", placeholder="Masukkan username Anda")
-            input_password = st.text_input("Password", type="password", placeholder="Masukkan password Anda")
-            submit_btn = st.form_submit_button("Masuk Sekarang 🚀", use_container_width=True, type="primary")
+            st.markdown(f"### {t('login_heading')}")
+            input_username = st.text_input(t("username_label"), placeholder=t("username_ph"))
+            input_password = st.text_input(t("password_label"), type="password", placeholder=t("password_ph"))
+            submit_btn = st.form_submit_button(t("login_btn"), use_container_width=True, type="primary")
             
             if submit_btn:
                 if not input_username or not input_password:
-                    st.error("⚠️ Username dan password wajib diisi!")
+                    st.error(t("login_empty"))
                 else:
                     success, role = authenticate_user(input_username, input_password)
                     if success:
                         st.session_state.logged_in = True
                         st.session_state.username = input_username
                         st.session_state.role = role
-                        st.success(f"Selamat datang kembali, {input_username}!")
+                        st.success(f"{t('login_success')}{input_username}!")
                         st.rerun()
                     else:
-                        st.error("❌ Username atau password salah. Silakan coba lagi.")
+                        st.error(t("login_failed"))
                         
         st.markdown("<p style='text-align:center; color:#64748b; font-size:0.8rem; margin-top:1.5rem;'>Protected by StreamSense AI Authentication & Security System</p>", unsafe_allow_html=True)
     st.stop()
@@ -359,21 +537,18 @@ def fetch_transcript_data(video_id: str):
         pass
     return None, None
 
-def generate_audio_speech(text: str, lang_code: str = 'id') -> bytes:
-    """Mengubah teks ringkasan menjadi audio MP3 suara AI menggunakan gTTS"""
+def generate_audio_speech(text: str, target_lang: str) -> bytes:
     try:
-        # Bersihkan format markdown sebelum dibaca oleh AI
         clean_text = re.sub(r'#|\*|_|\[.*?\]\(.*?\)|`', '', text)
-        clean_text = clean_text[:4000] # Batasi untuk narasi audio ~3-5 menit
+        clean_text = clean_text[:4000]
         
-        # Mapping bahasa
         lang_map = {
             "Bahasa Indonesia": "id",
             "English": "en",
             "Arabic": "ar",
             "Japanese": "ja"
         }
-        g_lang = lang_map.get(lang_code, "id")
+        g_lang = lang_map.get(target_lang, "id" if st.session_state.ui_lang == "id" else "en")
         
         tts = gTTS(text=clean_text, lang=g_lang, slow=False)
         fp = io.BytesIO()
@@ -385,12 +560,10 @@ def generate_audio_speech(text: str, lang_code: str = 'id') -> bytes:
         return None
 
 def parse_multi_section_output(raw_output: str):
-    """Memisahkan Rangkuman Utama, Mind Map Mermaid, dan Flashcards dari respons AI"""
     summary_text = raw_output
     mindmap_mermaid = ""
     flashcards_raw = ""
     
-    # Ekstrak Mindmap
     if "```mermaid" in raw_output:
         parts = raw_output.split("```mermaid")
         summary_text = parts[0]
@@ -399,7 +572,6 @@ def parse_multi_section_output(raw_output: str):
             mindmap_mermaid = rest.split("```")[0].strip()
             summary_text += rest.split("```", 1)[1]
             
-    # Ekstrak Flashcards
     if "### FLASHCARDS_START" in summary_text and "### FLASHCARDS_END" in summary_text:
         fc_parts = summary_text.split("### FLASHCARDS_START")
         main_summary = fc_parts[0]
@@ -410,80 +582,67 @@ def parse_multi_section_output(raw_output: str):
     return summary_text.strip(), mindmap_mermaid, flashcards_raw
 
 def generate_comprehensive_intelligence(content_input: str, is_url: bool, tone_mode: str, target_lang: str, api_key: str):
-    """Menghasilkan Rangkuman, Mind Map, dan Flashcards sekaligus dalam 1 panggilan cepat"""
     from google import genai
     client = genai.Client(api_key=api_key)
     
-    tone_instructions = {
-        "👔 Eksekutif & Bisnis": "Gaya bahasa sangat padat, profesional, to the point, fokus pada data, strategi, dan keputusan bisnis penting.",
-        "🎓 Mahasiswa & Akademik": "Gaya bahasa mendalam, komprehensif, menjelaskan definisi konsep, teori, metodologi, dan telaah kritis.",
-        "📱 Kreator Konten": "Gaya bahasa menarik, sertakan 'Hook 3 Detik Pertama', 'Naskah Skrip Video Singkat TikTok/Reels', dan 'Struktur 5 Slide Carousel Instagram'.",
-        "👶 ELI5 (Jelaskan Sederhana)": "Gaya bahasa super santai, menggunakan analogi sehari-hari yang mudah dipahami siapa saja tanpa istilah teknis rumit."
-    }
-    
-    selected_instruction = tone_instructions.get(tone_mode, tone_instructions["👔 Eksekutif & Bisnis"])
-    
     base_prompt = f"""
-Anda adalah Video Intelligence AI Agent tingkat dunia. Analisis materi video berikut dan hasilkan laporan lengkap dalam bahasa: **{target_lang}**.
-Sesuaikan gaya bahasa Anda dengan mode: **{tone_mode}** ({selected_instruction}).
+You are a World-Class Video Intelligence AI Agent. Analyze the following video material and generate an exhaustive, structured intelligence report strictly in language: **{target_lang}**.
+Adapt your writing persona and style to: **{tone_mode}**.
 
-Sajikan output dengan 3 bagian wajib berikut:
+Provide output with 3 mandatory sections:
 
-# BAGIAN 1: LAPORAN RANGKUMAN UTAMA
-# 📋 RINGKASAN EKSEKUTIF (TL;DR)
-- Tuliskan intisari tayangan secara padat dan elegan.
+# SECTION 1: MAIN INTELLIGENCE REPORT
+# 📋 EXECUTIVE SUMMARY (TL;DR)
+- High-level overview of the video in 2-3 deep, elegant paragraphs.
 
-# 🎯 POIN-POIN KUNCI & INSIGHT UTAMA
-- Rinci minimal 5 poin kunci paling berharga dari tayangan ini.
-- Gunakan format: **[Topik Kunci]**: Penjelasan detail.
+# 🎯 KEY TAKEAWAYS & CRITICAL INSIGHTS
+- Minimum 5 core valuable points with format: **[Key Topic]**: Detailed explanation.
 
-# ⏱️ DAFTAR BAB & TIMELINE HIGHLIGHTS
-- Tuliskan menit penting (format [MM:SS] atau [HH:MM:SS]) beserta topik pembahasannya.
+# ⏱️ CHAPTER BREAKDOWN & TIMELINE HIGHLIGHTS
+- Timestamps (format [MM:SS] or [HH:MM:SS]) with specific topic discussed.
 
-# ⚡ KESIMPULAN & ACTION ITEMS
-- Keputusan penting dan langkah nyata yang disarankan.
+# ⚡ DECISIONS, CONCLUSIONS & ACTION ITEMS
+- Key takeaways, conclusions and actionable checklist.
 
 ---
-# BAGIAN 2: MIND MAP VISUAL (Wajib dalam blok code mermaid)
-Buat peta konsep visual alur pikiran video dalam format Mermaid graph TD:
+# SECTION 2: VISUAL CONCEPT MAP (Must be in mermaid code block)
 ```mermaid
 graph TD
-    A["Topik Utama Video"] --> B["Poin Kunci 1"]
-    A --> C["Poin Kunci 2"]
-    A --> D["Poin Kunci 3"]
-    B --> B1["Detail / Sub-ide"]
-    B --> B2["Detail / Sub-ide"]
-    C --> C1["Detail / Sub-ide"]
-    D --> D1["Detail / Sub-ide"]
+    A["Core Video Topic"] --> B["Key Point 1"]
+    A --> C["Key Point 2"]
+    A --> D["Key Point 3"]
+    B --> B1["Detail"]
+    B --> B2["Detail"]
+    C --> C1["Detail"]
+    D --> D1["Detail"]
 ```
-(Gunakan teks singkat dan jelas di setiap node).
 
 ---
-# BAGIAN 3: FLASHCARDS KUIS BELAJAR (Diapit penanda khusus)
+# SECTION 3: INTERACTIVE FLASHCARDS (Enclosed in markers)
 ### FLASHCARDS_START
-Q: Pertanyaan 1 seputar materi penting video?
-A: Jawaban lengkap dan ringkas untuk pertanyaan 1.
+Q: Question 1 about key insight?
+A: Comprehensive concise answer.
 ---
-Q: Pertanyaan 2 seputar konsep atau strategi yang dibahas?
-A: Jawaban lengkap dan ringkas untuk pertanyaan 2.
+Q: Question 2?
+A: Answer 2.
 ---
-Q: Pertanyaan 3 seputar kesimpulan atau fakta menarik?
-A: Jawaban lengkap dan ringkas untuk pertanyaan 3.
+Q: Question 3?
+A: Answer 3.
 ---
-Q: Pertanyaan 4?
-A: Jawaban 4.
+Q: Question 4?
+A: Answer 4.
 ---
-Q: Pertanyaan 5?
-A: Jawaban 5.
+Q: Question 5?
+A: Answer 5.
 ### FLASHCARDS_END
 
-MATERI VIDEO:
+VIDEO CONTENT:
 """
     
     if is_url:
         response = client.models.generate_content(
             model='gemini-3.1-flash-lite',
-            contents=[content_input, base_prompt + f"\nLink Video: {content_input}"]
+            contents=[content_input, base_prompt + f"\nVideo URL: {content_input}"]
         )
     else:
         response = client.models.generate_content(
@@ -497,16 +656,16 @@ def chat_with_video_agent(history: list, question: str, video_context: str, api_
     from google import genai
     client = genai.Client(api_key=api_key)
     
+    target_lang = "Bahasa Indonesia" if st.session_state.ui_lang == "id" else "English"
     system_instruction = f"""
-Anda adalah AI Video Agent khusus yang bertugas menjawab pertanyaan pengguna seputar video ini.
-Anda memiliki akses ke konteks isi video berikut:
+You are a dedicated AI Video Co-pilot Agent. You have full context of this video:
 
 {video_context[:100000]}
 
-Aturan Anda:
-1. Jawab pertanyaan pengguna secara akurat berdasarkan isi tayangan video.
-2. Jika ditanyakan kapan suatu topik dibahas, sertakan timestamp [MM:SS] atau [HH:MM:SS] yang tepat jika tersedia.
-3. Bersikaplah ramah, cerdas, proaktif, dan gunakan bahasa yang elegan.
+Rules:
+1. Answer questions accurately based on the video context in {target_lang}.
+2. Provide timestamps [MM:SS] or [HH:MM:SS] if asked when something occurred.
+3. Be professional, brilliant, and proactive.
 """
     formatted_contents = [system_instruction]
     for msg in history:
@@ -544,13 +703,25 @@ if "formatted_transcript" not in st.session_state:
 # --- SIDEBAR & USER PROFILE ---
 with st.sidebar:
     st.markdown("### ⚡ StreamSense AI")
-    st.markdown(f"👤 Pengguna: **{st.session_state.username}**")
-    role_badge = "🛡️ **Administrator**" if st.session_state.role == "Admin" else "👤 **Member**"
-    st.markdown(f"Status: {role_badge}")
+    
+    # LANGUAGE TOGGLE IN SIDEBAR!
+    lang_choice = st.selectbox(
+        "🌐 Language / Bahasa:",
+        ["🇮🇩 Bahasa Indonesia", "🇬🇧 English"],
+        index=0 if st.session_state.ui_lang == "id" else 1
+    )
+    new_lang = "id" if "Indonesia" in lang_choice else "en"
+    if new_lang != st.session_state.ui_lang:
+        st.session_state.ui_lang = new_lang
+        st.rerun()
+        
+    st.markdown(f"{t('user_label')}: **{st.session_state.username}**")
+    role_badge = t("role_admin") if st.session_state.role == "Admin" else t("role_member")
+    st.markdown(f"{t('status_label')}: {role_badge}")
     
     col_out1, col_out2 = st.columns([1, 1])
     with col_out1:
-        if st.button("🚪 Keluar", use_container_width=True):
+        if st.button(t("logout_btn"), use_container_width=True):
             st.session_state.logged_in = False
             st.session_state.username = None
             st.session_state.role = None
@@ -559,14 +730,14 @@ with st.sidebar:
     st.markdown("---")
     
     if st.session_state.role == "Admin":
-        st.markdown("#### 🧭 Menu Navigasi")
+        st.markdown(f"#### {t('nav_heading')}")
         selected_nav = st.radio(
-            "Pilih Halaman:",
-            ["⚡ Intelijen Video & AI", "👥 Pengelolaan User (Admin)"],
+            "Navigation:",
+            [t("nav_intel"), t("nav_admin")],
             index=0 if st.session_state.app_nav == "Intelligence" else 1,
             label_visibility="collapsed"
         )
-        if selected_nav == "⚡ Intelijen Video & AI":
+        if selected_nav == t("nav_intel"):
             st.session_state.app_nav = "Intelligence"
         else:
             st.session_state.app_nav = "AdminPanel"
@@ -576,7 +747,7 @@ with st.sidebar:
         
     api_key = load_api_key()
     if api_key:
-        st.success("🟢 Gemini AI Agent: **Siap & Aktif**")
+        st.success(t("ai_ready"))
     else:
         api_key_input = st.text_input("Gemini API Key", type="password")
         if api_key_input:
@@ -585,16 +756,16 @@ with st.sidebar:
     st.markdown("---")
     
     if st.session_state.app_nav == "Intelligence" and st.session_state.video_id:
-        st.markdown("#### 📺 Video Saat Ini")
+        st.markdown(f"#### {t('current_video')}")
         if st.session_state.video_id != "manual":
             st.image(f"https://img.youtube.com/vi/{st.session_state.video_id}/hqdefault.jpg", use_container_width=True)
             st.markdown(f"**Video ID:** `{st.session_state.video_id}`")
         if st.session_state.stats:
-            st.markdown(f"- ⏱️ **Durasi:** {st.session_state.stats.get('duration', '-')}")
-            st.markdown(f"- 📝 **Total Kata:** {st.session_state.stats.get('words', 0):,} kata")
-            st.markdown(f"- 🌐 **Bahasa:** {st.session_state.stats.get('lang', '-')}")
+            st.markdown(f"- ⏱️ **{t('duration')}:** {st.session_state.stats.get('duration', '-')}")
+            st.markdown(f"- 📝 **{t('total_words')}:** {st.session_state.stats.get('words', 0):,}")
+            st.markdown(f"- 🌐 **{t('language')}:** {st.session_state.stats.get('lang', '-')}")
             
-        if st.button("🔄 Analisis Video Baru", use_container_width=True):
+        if st.button(t("new_video_btn"), use_container_width=True):
             st.session_state.transcript_data = None
             st.session_state.summary_result = None
             st.session_state.mindmap_mermaid = ""
@@ -610,40 +781,40 @@ with st.sidebar:
 # VIEW 1: ADMIN USER MANAGEMENT PANEL
 # ========================================================
 if st.session_state.app_nav == "AdminPanel" and st.session_state.role == "Admin":
-    st.markdown("""
+    st.markdown(f"""
     <div class="main-header">
-        <div class="main-title">👥 Panel Pengelolaan User</div>
-        <div class="sub-title">Kelola akun pengguna, hak akses, dan keamanan platform StreamSense AI secara mandiri.</div>
+        <div class="main-title">{t('admin_title')}</div>
+        <div class="sub-title">{t('admin_sub')}</div>
     </div>
     """, unsafe_allow_html=True)
     
     tab_list, tab_add, tab_manage = st.tabs([
-        "📋 Daftar Semua User",
-        "➕ Tambah User Baru",
-        "⚙️ Kelola & Hapus User"
+        t("tab_users"),
+        t("tab_add_user"),
+        t("tab_manage_user")
     ])
     
     with tab_list:
-        st.markdown("### 📋 Daftar Pengguna Terdaftar")
+        st.markdown(f"### {t('tab_users')}")
         users = get_all_users()
         table_data = []
         for u in users:
             table_data.append({
                 "ID": u[0],
                 "Username": u[1],
-                "Role / Hak Akses": "🛡️ Administrator" if u[2] == "Admin" else "👤 Member",
-                "Tanggal Dibuat": u[3]
+                "Role": t("role_admin") if u[2] == "Admin" else t("role_member"),
+                "Created At": u[3]
             })
         st.dataframe(table_data, use_container_width=True)
-        st.info(f"Total pengguna terdaftar: **{len(users)} pengguna**.")
+        st.info(f"Total: **{len(users)} users**.")
         
     with tab_add:
-        st.markdown("### ➕ Tambah Pengguna Baru")
+        st.markdown(f"### {t('tab_add_user')}")
         with st.form("add_user_form", clear_on_submit=True):
-            new_user = st.text_input("Username Baru", placeholder="Contoh: budi_santoso")
-            new_pass = st.text_input("Password Baru", type="password", placeholder="Minimal 6 karakter")
-            new_role = st.selectbox("Role / Hak Akses", ["Member", "Admin"])
-            add_btn = st.form_submit_button("Simpan User Baru 💾", type="primary")
+            new_user = st.text_input("New Username", placeholder="e.g. john_doe")
+            new_pass = st.text_input("New Password", type="password", placeholder="Min. 6 characters")
+            new_role = st.selectbox("Role", ["Member", "Admin"])
+            add_btn = st.form_submit_button("Save New User 💾", type="primary")
             
             if add_btn:
                 ok, msg = add_new_user(new_user, new_pass, new_role)
@@ -654,17 +825,17 @@ if st.session_state.app_nav == "AdminPanel" and st.session_state.role == "Admin"
                     st.error(msg)
                     
     with tab_manage:
-        st.markdown("### ⚙️ Ubah Password, Role, atau Hapus User")
+        st.markdown(f"### {t('tab_manage_user')}")
         users = get_all_users()
         user_names = [u[1] for u in users]
         
-        selected_user = st.selectbox("Pilih Pengguna yang Ingin Dikelola:", user_names)
+        selected_user = st.selectbox("Select User:", user_names)
         
         col_m1, col_m2 = st.columns(2)
         with col_m1:
             st.markdown("#### 🔑 Reset Password")
             with st.form("reset_pass_form"):
-                new_pw = st.text_input(f"Password Baru untuk '{selected_user}'", type="password")
+                new_pw = st.text_input(f"New Password for '{selected_user}'", type="password")
                 submit_pw = st.form_submit_button("Update Password 🔒")
                 if submit_pw:
                     ok, msg = update_user_password(selected_user, new_pw)
@@ -674,10 +845,10 @@ if st.session_state.app_nav == "AdminPanel" and st.session_state.role == "Admin"
                         st.error(msg)
                         
         with col_m2:
-            st.markdown("#### 🛡️ Ubah Role")
+            st.markdown("#### 🛡️ Change Role")
             with st.form("change_role_form"):
                 current_u = [u for u in users if u[1] == selected_user][0]
-                target_role = st.selectbox("Pilih Role Baru:", ["Admin", "Member"], index=0 if current_u[2] == "Admin" else 1)
+                target_role = st.selectbox("Select Role:", ["Admin", "Member"], index=0 if current_u[2] == "Admin" else 1)
                 submit_role = st.form_submit_button("Update Role ⚡")
                 if submit_role:
                     ok, msg = update_user_role(selected_user, target_role)
@@ -688,11 +859,11 @@ if st.session_state.app_nav == "AdminPanel" and st.session_state.role == "Admin"
                         st.error(msg)
                         
         st.markdown("---")
-        st.markdown("#### 🗑️ Hapus Pengguna")
+        st.markdown("#### 🗑️ Delete User")
         if selected_user == "Galunk":
-            st.warning("⚠️ Akun Administrator Utama ('Galunk') dilindungi dan tidak dapat dihapus.")
+            st.warning("⚠️ Master Administrator ('Galunk') is protected and cannot be deleted.")
         else:
-            if st.button(f"Hapus Akun '{selected_user}' Secara Permanen", type="secondary"):
+            if st.button(f"Delete Account '{selected_user}' Permanently", type="secondary"):
                 ok, msg = delete_user(selected_user)
                 if ok:
                     st.success(msg)
@@ -704,10 +875,10 @@ if st.session_state.app_nav == "AdminPanel" and st.session_state.role == "Admin"
 # VIEW 2: YOUTUBE INTELLIGENCE & AI AGENT
 # ========================================================
 elif st.session_state.app_nav == "Intelligence":
-    st.markdown("""
+    st.markdown(f"""
     <div class="main-header">
-        <div class="main-title">StreamSense AI Ultimate Intelligence</div>
-        <div class="sub-title">Ubah video & live stream berjam-jam jadi Rangkuman Eksekutif, Peta Konsep Visual (Mind Map), Audio Podcast Suara AI, dan Kartu Belajar Cerdas.</div>
+        <div class="main-title">{t('app_title')}</div>
+        <div class="sub-title">{t('app_sub')}</div>
     </div>
     """, unsafe_allow_html=True)
 
@@ -715,45 +886,52 @@ elif st.session_state.app_nav == "Intelligence":
     if not st.session_state.summary_result:
         col_c1, col_c2 = st.columns([1.5, 1])
         with col_c1:
-            tone_mode = st.selectbox(
-                "🎭 Pilih Gaya Rangkuman (Persona):",
-                ["👔 Eksekutif & Bisnis", "🎓 Mahasiswa & Akademik", "📱 Kreator Konten", "👶 ELI5 (Jelaskan Sederhana)"]
-            )
+            personas = [
+                "👔 Executive & Business" if st.session_state.ui_lang == "en" else "👔 Eksekutif & Bisnis",
+                "🎓 Academic & Student" if st.session_state.ui_lang == "en" else "🎓 Mahasiswa & Akademik",
+                "📱 Content Creator" if st.session_state.ui_lang == "en" else "📱 Kreator Konten",
+                "👶 ELI5 (Explain Like I'm 5)" if st.session_state.ui_lang == "en" else "👶 ELI5 (Jelaskan Sederhana)"
+            ]
+            tone_mode = st.selectbox(t("persona_label"), personas)
+            
         with col_c2:
+            target_langs = ["Bahasa Indonesia", "English", "Arabic", "Japanese"]
             target_lang = st.selectbox(
-                "🌐 Bahasa Hasil Rangkuman:",
-                ["Bahasa Indonesia", "English", "Arabic", "Japanese"]
+                t("target_lang_label"),
+                target_langs,
+                index=0 if st.session_state.ui_lang == "id" else 1
             )
             
-        input_mode = st.radio("Pilih Metode Input:", ["🔗 Link YouTube (Otomatis)", "📝 Tempel Teks Transkrip Manual"], horizontal=True)
+        input_modes = [t("mode_auto"), t("mode_manual")]
+        input_mode = st.radio(t("input_mode_label"), input_modes, horizontal=True)
         
-        if input_mode == "🔗 Link YouTube (Otomatis)":
+        if input_mode == t("mode_auto"):
             col_input, col_btn = st.columns([4, 1.2])
             with col_input:
                 url_input = st.text_input(
-                    "Tempel Link YouTube atau Video ID di sini:",
-                    placeholder="https://www.youtube.com/watch?v=... atau https://www.youtube.com/live/...",
+                    "YouTube URL:",
+                    placeholder=t("url_ph"),
                     label_visibility="collapsed"
                 )
             with col_btn:
-                process_btn = st.button("⚡ Analisis Sekarang", use_container_width=True, type="primary")
+                process_btn = st.button(t("analyze_btn"), use_container_width=True, type="primary")
 
             if process_btn and url_input:
                 vid_id = extract_video_id(url_input)
                 if not vid_id:
-                    st.error("❌ Format URL YouTube tidak valid. Pastikan link benar.")
+                    st.error(t("url_invalid"))
                 elif not api_key:
-                    st.error("❌ Gemini API Key belum terpasang. Periksa sidebar atau secrets.")
+                    st.error(t("apikey_missing"))
                 else:
-                    with st.status("🚀 AI Agent sedang memproses seluruh tayangan...", expanded=True) as status:
-                        st.write("1️⃣ Memeriksa transkrip percakapan YouTube...")
+                    with st.status(t("status_processing"), expanded=True) as status:
+                        st.write(t("status_step1"))
                         data, lang = fetch_transcript_data(vid_id)
                         
                         raw_output = None
                         formatted_transcript = ""
                         
                         if data:
-                            st.write(f"✓ Berhasil mengekstrak {len(data)} baris percakapan ({lang}).")
+                            st.write(f"✓ {len(data)} lines ({lang}).")
                             total_words = sum(len(item['text'].split()) for item in data)
                             duration_secs = data[-1]['start'] + data[-1]['duration']
                             dur_str = format_timestamp(duration_secs)
@@ -770,24 +948,24 @@ elif st.session_state.app_nav == "Intelligence":
                                 formatted_lines.append(f"[{t_str}] {item['text'].replace(chr(10), ' ')}")
                             formatted_transcript = "\n".join(formatted_lines)
                             
-                            st.write("2️⃣ Menganalisis konten & menyusun Mind Map serta Flashcards...")
+                            st.write(t("status_step2"))
                             raw_output = generate_comprehensive_intelligence(formatted_transcript, False, tone_mode, target_lang, api_key)
                         else:
-                            st.write("ℹ️ Mengaktifkan **Google Gemini Direct Video Engine**...")
-                            st.write("2️⃣ AI membaca langsung video YouTube, menyusun Mind Map & Flashcards...")
+                            st.write(t("status_direct"))
+                            st.write(t("status_step2"))
                             try:
                                 raw_output = generate_comprehensive_intelligence(url_input, True, tone_mode, target_lang, api_key)
-                                formatted_transcript = f"Dianalisis langsung oleh AI dari: {url_input}"
+                                formatted_transcript = f"Analyzed directly from: {url_input}"
                                 st.session_state.stats = {
-                                    "duration": "Terdeteksi AI",
+                                    "duration": "AI Detected",
                                     "words": 2000,
                                     "lang": target_lang
                                 }
                             except Exception as ex:
-                                st.error(f"Gagal memproses video: {ex}")
+                                st.error(f"Error: {ex}")
                                 
                         if raw_output:
-                            st.write("3️⃣ Menghasilkan Suara Narasi Audio Podcast AI...")
+                            st.write(t("status_step3"))
                             summary_text, mindmap_mermaid, flashcards_raw = parse_multi_section_output(raw_output)
                             audio_bytes = generate_audio_speech(summary_text, target_lang)
                             
@@ -800,23 +978,23 @@ elif st.session_state.app_nav == "Intelligence":
                             st.session_state.video_id = vid_id
                             st.session_state.video_url = url_input
                             
-                            status.update(label="✅ Analisis Selesai! Semua fitur telah aktif.", state="complete")
+                            status.update(label=t("status_done"), state="complete")
                             st.rerun()
                         else:
-                            status.update(label="❌ Gagal menganalisis video ini. Coba gunakan metode manual.", state="error")
+                            status.update(label="❌ Failed. Please try manual transcript.", state="error")
                             
         else:
             # MODE MANUAL
-            manual_text = st.text_area("Tempelkan Teks Transkrip Video di sini:", height=250, placeholder="Tempel transkrip YouTube yang Anda salin di sini...")
-            manual_title = st.text_input("Judul / Topik Video (Opsional):", placeholder="Contoh: Kajian Bisnis")
+            manual_text = st.text_area(t("manual_label"), height=250, placeholder=t("manual_ph"))
+            manual_title = st.text_input(t("manual_title"), placeholder="e.g. Business Strategy Lecture")
             
-            if st.button("⚡ Rangkum Transkrip Manual Ini", type="primary"):
+            if st.button(t("manual_btn"), type="primary"):
                 if not manual_text.strip():
-                    st.error("Teks transkrip tidak boleh kosong.")
+                    st.error("Transcript cannot be empty.")
                 elif not api_key:
-                    st.error("Gemini API Key belum terpasang.")
+                    st.error(t("apikey_missing"))
                 else:
-                    with st.spinner("AI sedang menyusun intelijen video..."):
+                    with st.spinner("Analyzing..."):
                         raw_output = generate_comprehensive_intelligence(manual_text, False, tone_mode, target_lang, api_key)
                         summary_text, mindmap_mermaid, flashcards_raw = parse_multi_section_output(raw_output)
                         audio_bytes = generate_audio_speech(summary_text, target_lang)
@@ -828,7 +1006,7 @@ elif st.session_state.app_nav == "Intelligence":
                         st.session_state.flashcards_raw = flashcards_raw
                         st.session_state.audio_bytes = audio_bytes
                         st.session_state.video_id = "manual"
-                        st.session_state.video_url = manual_title or "Transkrip Manual"
+                        st.session_state.video_url = manual_title or "Manual"
                         st.session_state.stats = {
                             "duration": "Manual",
                             "words": len(manual_text.split()),
@@ -836,94 +1014,89 @@ elif st.session_state.app_nav == "Intelligence":
                         }
                         st.rerun()
 
-    # --- DISPLAY DASHBOARD WHEN READY (6 ADVANCED TABS) ---
+    # --- DISPLAY DASHBOARD WHEN READY (6 TABS) ---
     if st.session_state.summary_result:
         m1, m2, m3, m4 = st.columns(4)
         with m1:
             st.markdown(f"""
             <div class="metric-card">
                 <div class="metric-value">{st.session_state.stats.get('duration', '-')}</div>
-                <div class="metric-label">⏱️ Total Durasi</div>
+                <div class="metric-label">{t('metric_duration')}</div>
             </div>
             """, unsafe_allow_html=True)
         with m2:
             st.markdown(f"""
             <div class="metric-card">
                 <div class="metric-value">{st.session_state.stats.get('words', 0):,}</div>
-                <div class="metric-label">📝 Kata Terekam</div>
+                <div class="metric-label">{t('metric_words')}</div>
             </div>
             """, unsafe_allow_html=True)
         with m3:
             reading_time = max(1, st.session_state.stats.get('words', 0) // 180)
             st.markdown(f"""
             <div class="metric-card">
-                <div class="metric-value">{reading_time} mnt</div>
-                <div class="metric-label">☕ Waktu Baca Asli</div>
+                <div class="metric-value">{reading_time} min</div>
+                <div class="metric-label">{t('metric_reading')}</div>
             </div>
             """, unsafe_allow_html=True)
         with m4:
             st.markdown(f"""
             <div class="metric-card">
-                <div class="metric-value">< 3 mnt</div>
-                <div class="metric-label">⚡ Waktu Rangkuman</div>
+                <div class="metric-value">< 3 min</div>
+                <div class="metric-label">{t('metric_ai')}</div>
             </div>
             """, unsafe_allow_html=True)
             
         st.markdown("<br>", unsafe_allow_html=True)
         
-        # 6 POWERFUL TABS
         tab_summary, tab_audio, tab_mindmap, tab_flashcards, tab_agent, tab_transcript = st.tabs([
-            "📋 Rangkuman Teks",
-            "🎧 Dengar Audio AI",
-            "🧠 Mind Map Visual",
-            "📇 Flashcards Belajar",
-            "🤖 Tanya AI Agent",
-            "📜 Transkrip & Ekspor"
+            t("tab_summary"),
+            t("tab_audio"),
+            t("tab_mindmap"),
+            t("tab_flashcards"),
+            t("tab_agent"),
+            t("tab_transcript")
         ])
         
-        # --- TAB 1: SUMMARY ---
         with tab_summary:
             st.markdown(st.session_state.summary_result)
             
-        # --- TAB 2: AUDIO PODCAST RECAP (FEATURE 2) ---
         with tab_audio:
-            st.markdown("### 🎧 Dengar Rangkuman Suara AI (Audio Recap)")
-            st.caption("Dengarkan ringkasan inti video ini sambil beraktivitas, naik motor, atau santai tanpa harus membaca layar.")
+            st.markdown(f"### {t('audio_title')}")
+            st.caption(t("audio_sub"))
             
             if st.session_state.audio_bytes:
-                st.markdown("""
+                st.markdown(f"""
                 <div class="audio-player-card">
-                    <h4>🔊 Pemutar Suara Rangkuman AI</h4>
-                    <p style="color:#94a3b8; font-size:0.9rem;">Klik tombol play untuk mendengarkan narasi AI dari video ini:</p>
+                    <h4>{t('audio_card_title')}</h4>
+                    <p style="color:#94a3b8; font-size:0.9rem;">{t('audio_card_sub')}</p>
                 </div>
                 """, unsafe_allow_html=True)
                 st.audio(st.session_state.audio_bytes, format="audio/mp3")
                 
                 st.download_button(
-                    label="📥 Unduh Audio Rangkuman (.mp3)",
+                    label=t("download_audio"),
                     data=st.session_state.audio_bytes,
-                    file_name=f"audio_rangkuman_{st.session_state.video_id}.mp3",
+                    file_name=f"audio_recap_{st.session_state.video_id}.mp3",
                     mime="audio/mp3"
                 )
             else:
-                st.info("Audio narasi sedang tidak tersedia.")
+                st.info("Audio narrative is currently unavailable.")
 
-        # --- TAB 3: VISUAL MIND MAP (FEATURE 1) ---
         with tab_mindmap:
-            st.markdown("### 🧠 Peta Konsep Visual (Mind Map)")
-            st.caption("Diagram alur pikiran yang memetakan ide utama dan sub-topik video secara grafis.")
+            st.markdown(f"### {t('mindmap_title')}")
+            st.caption(t("mindmap_sub"))
             
             if st.session_state.mindmap_mermaid:
                 st.markdown(f"```{st.session_state.mindmap_mermaid}```")
-                with st.expander("🔍 Lihat Kode Diagram Mermaid:"):
+                with st.expander("🔍 Mermaid Diagram Code:"):
                     st.code(st.session_state.mindmap_mermaid, language="mermaid")
             else:
-                st.info("Mind map visual untuk video ini sedang disusun secara otomatis.")
+                st.info("Visual concept map is generated automatically.")
 
-        # --- TAB 4: FLASHCARDS (FEATURE 4) ---
         with tab_flashcards:
-            st.markdown("### 📇 Flashcards & Kuis Ujian Interaktif")
-            st.caption("Uji pemahaman Anda terhadap materi video ini dengan kartu tanya jawab interaktif.")
+            st.markdown(f"### {t('flashcards_title')}")
+            st.caption(t("flashcards_sub"))
             
             if st.session_state.flashcards_raw:
                 cards = st.session_state.flashcards_raw.split("---")
@@ -932,37 +1105,36 @@ elif st.session_state.app_nav == "Intelligence":
                     if "Q:" in card and "A:" in card:
                         q_part = card.split("Q:")[1].split("A:")[0].strip()
                         a_part = card.split("A:")[1].strip()
-                        with st.expander(f"❓ Pertanyaan #{i}: {q_part}"):
-                            st.success(f"💡 **Jawaban:** {a_part}")
+                        with st.expander(f"❓ Q#{i}: {q_part}"):
+                            st.success(f"💡 **Answer:** {a_part}")
             else:
-                st.info("Flashcards untuk materi ini sedang digenerate.")
+                st.info("Flashcards are generated automatically.")
 
-        # --- TAB 5: AI AGENT CHAT ---
         with tab_agent:
-            st.markdown("### 🤖 Diskusikan Video Ini dengan AI Agent")
-            st.caption("AI Agent telah mempelajari seluruh materi video ini dan siap menjawab apa pun.")
+            st.markdown(f"### {t('agent_title')}")
+            st.caption(t("agent_sub"))
             
-            st.markdown("**⚡ Pilihan Cepat (Klik untuk membuat):**")
+            st.markdown(f"**{t('quick_actions')}**")
             q_cols = st.columns(4)
             quick_query = None
             with q_cols[0]:
-                if st.button("📱 Buat Thread Twitter/X", use_container_width=True):
-                    quick_query = "Buatkan thread Twitter/X sebanyak 5-7 tweet yang memikat berdasarkan inti video ini!"
+                if st.button(t("btn_twitter"), use_container_width=True):
+                    quick_query = "Create a captivating 5-7 tweet Twitter/X thread based on this video!" if st.session_state.ui_lang == "en" else "Buatkan thread Twitter/X sebanyak 5-7 tweet yang memikat berdasarkan inti video ini!"
             with q_cols[1]:
-                if st.button("📧 Buat Email Rangkuman Tim", use_container_width=True):
-                    quick_query = "Buatkan draf email profesional untuk tim yang menjelaskan kesimpulan dan keputusan dari video ini."
+                if st.button(t("btn_email"), use_container_width=True):
+                    quick_query = "Draft a professional team email summary of decisions and insights from this video." if st.session_state.ui_lang == "en" else "Buatkan draf email profesional untuk tim yang menjelaskan kesimpulan dan keputusan dari video ini."
             with q_cols[2]:
-                if st.button("💬 Kutipan / Quotes Terbaik", use_container_width=True):
-                    quick_query = "Kutipkan 3-5 pernyataan terbaik dan paling menginspirasi dari pembicara beserta timestamp-nya!"
+                if st.button(t("btn_quotes"), use_container_width=True):
+                    quick_query = "Extract 3-5 best inspirational quotes from the speaker with timestamps!" if st.session_state.ui_lang == "en" else "Kutipkan 3-5 pernyataan terbaik dan paling menginspirasi dari pembicara beserta timestamp-nya!"
             with q_cols[3]:
-                if st.button("❓ Buat 5 Soal Kuis (Q&A)", use_container_width=True):
-                    quick_query = "Buatkan 5 pertanyaan dan jawaban penting untuk menguji pemahaman penonton atas video ini."
+                if st.button(t("btn_quiz"), use_container_width=True):
+                    quick_query = "Generate 5 important quiz Q&A questions to test audience mastery of this video." if st.session_state.ui_lang == "en" else "Buatkan 5 pertanyaan dan jawaban penting untuk menguji pemahaman penonton atas video ini."
 
             for msg in st.session_state.chat_history:
                 with st.chat_message(msg["role"]):
                     st.markdown(msg["content"])
                     
-            user_input = st.chat_input("Tanyakan apa saja seputar video ini (misal: di menit berapa dia bahas X?)...")
+            user_input = st.chat_input(t("chat_ph"))
             active_prompt = quick_query or user_input
             
             if active_prompt:
@@ -971,7 +1143,7 @@ elif st.session_state.app_nav == "Intelligence":
                     st.markdown(active_prompt)
                     
                 with st.chat_message("assistant"):
-                    with st.spinner("AI Agent sedang mencari jawaban dari transkrip video..."):
+                    with st.spinner("AI Agent is thinking..."):
                         context = st.session_state.formatted_transcript or st.session_state.summary_result
                         reply = chat_with_video_agent(
                             st.session_state.chat_history,
@@ -982,31 +1154,30 @@ elif st.session_state.app_nav == "Intelligence":
                         st.markdown(reply)
                         st.session_state.chat_history.append({"role": "assistant", "content": reply})
 
-        # --- TAB 6: TRANSCRIPT & EXPORT ---
         with tab_transcript:
-            st.markdown("### 📥 Ekspor Hasil Rangkuman & Data")
+            st.markdown(f"### {t('export_title')}")
             col_dl1, col_dl2 = st.columns(2)
             with col_dl1:
                 st.download_button(
-                    label="📄 Unduh Rangkuman Teks (.md)",
+                    label=t("download_md"),
                     data=st.session_state.summary_result,
-                    file_name=f"rangkuman_{st.session_state.video_id}.md",
+                    file_name=f"summary_{st.session_state.video_id}.md",
                     mime="text/markdown",
                     use_container_width=True
                 )
             with col_dl2:
                 st.download_button(
-                    label="📜 Unduh Transkrip Lengkap (.txt)",
+                    label=t("download_txt"),
                     data=st.session_state.formatted_transcript,
-                    file_name=f"transkrip_{st.session_state.video_id}.txt",
+                    file_name=f"transcript_{st.session_state.video_id}.txt",
                     mime="text/plain",
                     use_container_width=True
                 )
                 
             st.markdown("---")
-            st.markdown("### 📜 Transkrip & Pencarian Kata Kunci")
+            st.markdown(f"### {t('tab_transcript')}")
             if st.session_state.transcript_data:
-                search_query = st.text_input("🔍 Cari kata kunci percakapan:", placeholder="Ketik kata yang ingin Anda cari...")
+                search_query = st.text_input(t("search_transcript"), placeholder=t("search_ph"))
                 results = []
                 for item in st.session_state.transcript_data:
                     text = item['text'].replace('\n', ' ')
@@ -1014,7 +1185,7 @@ elif st.session_state.app_nav == "Intelligence":
                         t_str = format_timestamp(item['start'])
                         results.append(f"<span style='color:#38bdf8; font-weight:600;'>[{t_str}]</span> {text}")
                         
-                st.caption(f"Menampilkan {len(results)} baris percakapan:")
+                st.caption(f"Lines: {len(results)}")
                 st.markdown(f"""
                 <div class="transcript-box">
                     {'<br>'.join(results)}
@@ -1022,4 +1193,4 @@ elif st.session_state.app_nav == "Intelligence":
                 """, unsafe_allow_html=True)
             else:
                 if st.session_state.formatted_transcript:
-                    st.text_area("Teks Konteks Video:", st.session_state.formatted_transcript, height=200)
+                    st.text_area("Context:", st.session_state.formatted_transcript, height=200)
