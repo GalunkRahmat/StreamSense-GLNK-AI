@@ -40,3 +40,6 @@ rangkuman_*.md
 .idea/
 .DS_Store
 Thumbs.db
+
+users.db
+*.db

@@ -1,14 +1,133 @@
 import os
 import re
 import sys
-from datetime import timedelta
+import sqlite3
+import hashlib
+from datetime import datetime, timedelta
 import streamlit as st
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api._errors import TranscriptsDisabled, NoTranscriptFound
 
-# --- CONFIG & STYLING ---
+# --- DATABASE & AUTHENTICATION SYSTEM ---
+DB_FILE = "users.db"
+
+def hash_password(password: str) -> str:
+    """Mengenkripsi password menggunakan SHA-256"""
+    return hashlib.sha256(password.encode('utf-8')).hexdigest()
+
+def init_db():
+    """Inisialisasi database SQLite dan membuat akun Administrator default"""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """)
+    
+    # Cek & Buat akun Administrator utama jika belum ada
+    cursor.execute("SELECT * FROM users WHERE username = ?", ("Galunk",))
+    if not cursor.fetchone():
+        cursor.execute("""
+        INSERT INTO users (username, password_hash, role, created_at)
+        VALUES (?, ?, ?, ?)
+        """, (
+            "Galunk", 
+            hash_password("8924641@Ok"), 
+            "Admin", 
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        ))
+    else:
+        # Update password admin jika ada perubahan
+        cursor.execute("""
+        UPDATE users SET password_hash = ?, role = 'Admin' WHERE username = ?
+        """, (hash_password("8924641@Ok"), "Galunk"))
+        
+    conn.commit()
+    conn.close()
+
+def authenticate_user(username, password):
+    """Verifikasi username dan password"""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("SELECT username, role, password_hash FROM users WHERE username = ?", (username.strip(),))
+    row = cursor.fetchone()
+    conn.close()
+    if row and row[2] == hash_password(password):
+        return True, row[1]
+    return False, None
+
+def get_all_users():
+    """Mengambil seluruh daftar user untuk Admin Panel"""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, username, role, created_at FROM users ORDER BY id ASC")
+    rows = cursor.fetchall()
+    conn.close()
+    return rows
+
+def add_new_user(username, password, role):
+    """Menambah user baru ke sistem"""
+    username = username.strip()
+    if not username or not password:
+        return False, "Username dan password tidak boleh kosong."
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    try:
+        cursor.execute("""
+        INSERT INTO users (username, password_hash, role, created_at)
+        VALUES (?, ?, ?, ?)
+        """, (username, hash_password(password), role, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        conn.commit()
+        conn.close()
+        return True, f"User '{username}' berhasil ditambahkan!"
+    except sqlite3.IntegrityError:
+        conn.close()
+        return False, f"Username '{username}' sudah terdaftar."
+
+def delete_user(username):
+    """Menghapus user (Akun utama Galunk dilindungi)"""
+    if username == "Galunk":
+        return False, "Akun Administrator Utama (Galunk) tidak dapat dihapus!"
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM users WHERE username = ?", (username,))
+    conn.commit()
+    conn.close()
+    return True, f"User '{username}' berhasil dihapus."
+
+def update_user_password(username, new_password):
+    """Mengubah password user"""
+    if not new_password:
+        return False, "Password baru tidak boleh kosong."
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET password_hash = ? WHERE username = ?", (hash_password(new_password), username))
+    conn.commit()
+    conn.close()
+    return True, f"Password untuk '{username}' berhasil diperbarui."
+
+def update_user_role(username, new_role):
+    """Mengubah role user (Admin/Member)"""
+    if username == "Galunk" and new_role != "Admin":
+        return False, "Role Administrator Utama tidak dapat diubah."
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET role = ? WHERE username = ?", (new_role, username))
+    conn.commit()
+    conn.close()
+    return True, f"Role user '{username}' diubah menjadi '{new_role}'."
+
+# --- INITIALIZE DATABASE ---
+init_db()
+
+# --- STREAMLIT CONFIG & STYLING ---
 st.set_page_config(
-    page_title="StreamSense AI - YouTube Intelligence & Agent",
+    page_title="StreamSense AI - Intelligence & Agent",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -23,6 +142,18 @@ st.markdown("""
         font-family: 'Plus Jakarta Sans', sans-serif;
     }
     
+    .login-container {
+        max-width: 460px;
+        margin: 3rem auto;
+        padding: 2.5rem;
+        background: rgba(30, 41, 59, 0.8);
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 24px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+        text-align: center;
+    }
+    
     .main-header {
         background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #31104b 100%);
         padding: 2.2rem 2.5rem;
@@ -34,7 +165,7 @@ st.markdown("""
     }
     
     .main-title {
-        font-size: 2.4rem;
+        font-size: 2.3rem;
         font-weight: 800;
         background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc);
         -webkit-background-clip: text;
@@ -93,18 +224,6 @@ st.markdown("""
         box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4);
     }
     
-    .badge {
-        display: inline-block;
-        padding: 0.25rem 0.75rem;
-        border-radius: 9999px;
-        font-size: 0.8rem;
-        font-weight: 600;
-        background: rgba(99, 102, 241, 0.2);
-        color: #a5b4fc;
-        border: 1px solid rgba(99, 102, 241, 0.4);
-        margin-right: 0.5rem;
-    }
-    
     .transcript-box {
         max-height: 520px;
         overflow-y: auto;
@@ -119,21 +238,63 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- HELPER FUNCTIONS ---
+# --- SESSION STATE INITIALIZATION ---
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+if "username" not in st.session_state:
+    st.session_state.username = None
+if "role" not in st.session_state:
+    st.session_state.role = None
+if "app_nav" not in st.session_state:
+    st.session_state.app_nav = "Intelligence"
+
+# --- LOGIN SCREEN IF NOT AUTHENTICATED ---
+if not st.session_state.logged_in:
+    col_l1, col_l2, col_l3 = st.columns([1, 1.3, 1])
+    with col_l2:
+        st.markdown("""
+        <div style="text-align: center; margin-top: 2rem; margin-bottom: 1.5rem;">
+            <div style="font-size: 3rem; margin-bottom: 0.5rem;">⚡</div>
+            <h1 style="font-size: 2.2rem; font-weight: 800; background: linear-gradient(90deg, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">StreamSense AI</h1>
+            <p style="color: #94a3b8; font-size: 0.95rem;">Silakan masuk untuk mengakses platform intelijen video & asisten AI.</p>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        with st.form("login_form", clear_on_submit=False):
+            st.markdown("### 🔐 Masuk ke Akun")
+            input_username = st.text_input("Username", placeholder="Masukkan username Anda")
+            input_password = st.text_input("Password", type="password", placeholder="Masukkan password Anda")
+            submit_btn = st.form_submit_button("Masuk Sekarang 🚀", use_container_width=True, type="primary")
+            
+            if submit_btn:
+                if not input_username or not input_password:
+                    st.error("⚠️ Username dan password wajib diisi!")
+                else:
+                    success, role = authenticate_user(input_username, input_password)
+                    if success:
+                        st.session_state.logged_in = True
+                        st.session_state.username = input_username
+                        st.session_state.role = role
+                        st.success(f"Selamat datang kembali, {input_username}!")
+                        st.rerun()
+                    else:
+                        st.error("❌ Username atau password salah. Silakan coba lagi.")
+                        
+        st.markdown("<p style='text-align:center; color:#64748b; font-size:0.8rem; margin-top:1.5rem;'>Protected by StreamSense AI Authentication & Security System</p>", unsafe_allow_html=True)
+    st.stop()
+
+# --- HELPER FUNCTIONS FOR APP ---
 def load_api_key():
-    # 1. Cek dari Streamlit Cloud Secrets (saat di-deploy online 24 jam)
     try:
         if "GEMINI_API_KEY" in st.secrets:
             return st.secrets["GEMINI_API_KEY"]
     except Exception:
         pass
         
-    # 2. Cek dari environment variable
     api_key = os.environ.get("GEMINI_API_KEY")
     if api_key:
         return api_key
         
-    # 3. Cek dari file lokal .env
     if os.path.exists(".env"):
         try:
             with open(".env", "r", encoding="utf-8") as f:
@@ -249,8 +410,6 @@ Aturan Anda:
 TRANSKRIP VIDEO:
 {transcript_context[:100000]}
 """
-    
-    # Format message history
     formatted_contents = [system_instruction]
     for msg in history:
         formatted_contents.append(f"{msg['role'].upper()}: {msg['content']}")
@@ -262,7 +421,7 @@ TRANSKRIP VIDEO:
     )
     return response.text
 
-# --- SESSION STATE INITIALIZATION ---
+# --- SESSION STATE INITIALIZATION FOR APP ---
 if "transcript_data" not in st.session_state:
     st.session_state.transcript_data = None
 if "summary_result" not in st.session_state:
@@ -276,12 +435,40 @@ if "chat_history" not in st.session_state:
 if "stats" not in st.session_state:
     st.session_state.stats = {}
 
-# --- SIDEBAR ---
+# --- SIDEBAR & USER PROFILE ---
 with st.sidebar:
     st.markdown("### ⚡ StreamSense AI")
-    st.markdown("*YouTube Live Stream & Video Intelligence*")
+    st.markdown(f"👤 Pengguna: **{st.session_state.username}**")
+    role_badge = "🛡️ **Administrator**" if st.session_state.role == "Admin" else "👤 **Member**"
+    st.markdown(f"Status: {role_badge}")
+    
+    col_out1, col_out2 = st.columns([1, 1])
+    with col_out1:
+        if st.button("🚪 Keluar", use_container_width=True):
+            st.session_state.logged_in = False
+            st.session_state.username = None
+            st.session_state.role = None
+            st.rerun()
+            
     st.markdown("---")
     
+    # NAVIGATION MENU FOR ADMIN
+    if st.session_state.role == "Admin":
+        st.markdown("#### 🧭 Menu Navigasi")
+        selected_nav = st.radio(
+            "Pilih Halaman:",
+            ["⚡ Intelijen Video & AI", "👥 Pengelolaan User (Admin)"],
+            index=0 if st.session_state.app_nav == "Intelligence" else 1,
+            label_visibility="collapsed"
+        )
+        if selected_nav == "⚡ Intelijen Video & AI":
+            st.session_state.app_nav = "Intelligence"
+        else:
+            st.session_state.app_nav = "AdminPanel"
+        st.markdown("---")
+    else:
+        st.session_state.app_nav = "Intelligence"
+        
     api_key = load_api_key()
     if api_key:
         st.success("🟢 Gemini AI Agent: **Siap & Aktif**")
@@ -292,7 +479,7 @@ with st.sidebar:
             
     st.markdown("---")
     
-    if st.session_state.video_id:
+    if st.session_state.app_nav == "Intelligence" and st.session_state.video_id:
         st.markdown("#### 📺 Video Saat Ini")
         st.image(f"https://img.youtube.com/vi/{st.session_state.video_id}/hqdefault.jpg", use_container_width=True)
         st.markdown(f"**Video ID:** `{st.session_state.video_id}`")
@@ -308,213 +495,306 @@ with st.sidebar:
             st.session_state.chat_history = []
             st.session_state.stats = {}
             st.rerun()
-            
-    st.markdown("---")
-    st.markdown("💡 **Tips:** Bekerja untuk rekaman Live Stream, Podcast, Webinar, Kajian, & Tutorial panjang.")
 
-# --- MAIN HERO HEADER ---
-st.markdown("""
-<div class="main-header">
-    <div class="main-title">StreamSense AI Intelligence</div>
-    <div class="sub-title">Ubah tayangan Live Streaming dan Video YouTube berjam-jam menjadi intisari teks siap baca, poin-poin kunci, dan diskusikan langsung dengan AI Agent Anda.</div>
-</div>
-""", unsafe_allow_html=True)
 
-# --- INPUT SECTION (If no video analyzed yet) ---
-if not st.session_state.summary_result:
-    col_input, col_btn = st.columns([4, 1.2])
-    with col_input:
-        url_input = st.text_input(
-            "Tempel Link YouTube atau Video ID di sini:",
-            placeholder="https://www.youtube.com/watch?v=... atau https://www.youtube.com/live/...",
-            label_visibility="collapsed"
-        )
-    with col_btn:
-        process_btn = st.button("⚡ Analisis Sekarang", use_container_width=True, type="primary")
-
-    if process_btn and url_input:
-        vid_id = extract_video_id(url_input)
-        if not vid_id:
-            st.error("❌ Format URL YouTube tidak valid. Pastikan link benar.")
-        elif not api_key:
-            st.error("❌ Gemini API Key belum terpasang. Periksa sidebar atau file .env.")
-        else:
-            with st.status("🚀 AI Agent sedang memproses tayangan...", expanded=True) as status:
-                st.write("1️⃣ Mengambil transkrip & data percakapan YouTube...")
-                try:
-                    data, lang = fetch_transcript_data(vid_id)
-                except Exception as e:
-                    data, lang = None, None
-                    st.error(f"Gagal mengambil transkrip: {e}")
-                    
-                if not data:
-                    status.update(label="❌ Gagal mengekstrak transkrip dari video ini.", state="error")
-                else:
-                    st.write(f"✓ Berhasil mengekstrak {len(data)} baris percakapan ({lang}).")
-                    
-                    # Hitung stats
-                    total_words = sum(len(item['text'].split()) for item in data)
-                    duration_secs = data[-1]['start'] + data[-1]['duration']
-                    dur_str = format_timestamp(duration_secs)
-                    
-                    st.session_state.stats = {
-                        "duration": dur_str,
-                        "words": total_words,
-                        "lang": lang
-                    }
-                    
-                    # Format teks
-                    formatted_lines = []
-                    for item in data:
-                        t_str = format_timestamp(item['start'])
-                        formatted_lines.append(f"[{t_str}] {item['text'].replace(chr(10), ' ')}")
-                    formatted_transcript = "\n".join(formatted_lines)
-                    
-                    st.write("2️⃣ AI Agent sedang membaca & menganalisis seluruh isi video...")
-                    summary = generate_ai_summary(formatted_transcript, api_key)
-                    
-                    st.session_state.transcript_data = data
-                    st.session_state.formatted_transcript = formatted_transcript
-                    st.session_state.summary_result = summary
-                    st.session_state.video_id = vid_id
-                    st.session_state.video_url = url_input
-                    
-                    status.update(label="✅ Analisis Selesai! Selamat membaca.", state="complete")
-                    st.rerun()
-
-# --- DISPLAY DASHBOARD WHEN READY ---
-if st.session_state.summary_result:
-    # Quick Metrics Bar
-    m1, m2, m3, m4 = st.columns(4)
-    with m1:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-value">{st.session_state.stats.get('duration', '-')}</div>
-            <div class="metric-label">⏱️ Total Durasi</div>
-        </div>
-        """, unsafe_allow_html=True)
-    with m2:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-value">{st.session_state.stats.get('words', 0):,}</div>
-            <div class="metric-label">📝 Kata Terekam</div>
-        </div>
-        """, unsafe_allow_html=True)
-    with m3:
-        reading_time = max(1, st.session_state.stats.get('words', 0) // 180)
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-value">{reading_time} mnt</div>
-            <div class="metric-label">☕ Waktu Baca Asli</div>
-        </div>
-        """, unsafe_allow_html=True)
-    with m4:
-        st.markdown(f"""
-        <div class="metric-card">
-            <div class="metric-value">< 3 mnt</div>
-            <div class="metric-label">⚡ Waktu Rangkuman</div>
-        </div>
-        """, unsafe_allow_html=True)
-        
-    st.markdown("<br>", unsafe_allow_html=True)
+# ========================================================
+# VIEW 1: ADMIN USER MANAGEMENT PANEL
+# ========================================================
+if st.session_state.app_nav == "AdminPanel" and st.session_state.role == "Admin":
+    st.markdown("""
+    <div class="main-header">
+        <div class="main-title">👥 Panel Pengelolaan User</div>
+        <div class="sub-title">Kelola akun pengguna, hak akses, dan keamanan platform StreamSense AI secara mandiri.</div>
+    </div>
+    """, unsafe_allow_html=True)
     
-    # Core Tabs
-    tab_summary, tab_agent, tab_transcript, tab_export = st.tabs([
-        "📋 Rangkuman & Intelijen",
-        "🤖 Tanya AI Agent (Chat Video)",
-        "📜 Transkrip Lengkap",
-        "📥 Unduh & Simpan"
+    tab_list, tab_add, tab_manage = st.tabs([
+        "📋 Daftar Semua User",
+        "➕ Tambah User Baru",
+        "⚙️ Kelola & Hapus User"
     ])
     
-    # --- TAB 1: SUMMARY ---
-    with tab_summary:
-        st.markdown(st.session_state.summary_result)
+    # --- TAB 1: USER LIST ---
+    with tab_list:
+        st.markdown("### 📋 Daftar Pengguna Terdaftar")
+        users = get_all_users()
         
-    # --- TAB 2: AI AGENT CHAT ---
-    with tab_agent:
-        st.markdown("### 🤖 Diskusikan Video Ini dengan AI Agent")
-        st.caption("AI Agent telah mempelajari seluruh transkrip percakapan video ini dan siap menjawab apa pun.")
+        # Tampilkan tabel user yang rapi
+        table_data = []
+        for u in users:
+            table_data.append({
+                "ID": u[0],
+                "Username": u[1],
+                "Role / Hak Akses": "🛡️ Administrator" if u[2] == "Admin" else "👤 Member",
+                "Tanggal Dibuat": u[3]
+            })
+        st.dataframe(table_data, use_container_width=True)
+        st.info(f"Total pengguna terdaftar: **{len(users)} pengguna**.")
         
-        # Quick Action Buttons
-        st.markdown("**⚡ Pilihan Cepat (Klik untuk membuat):**")
-        q_cols = st.columns(4)
-        quick_query = None
-        with q_cols[0]:
-            if st.button("📱 Buat Thread Twitter/X", use_container_width=True):
-                quick_query = "Buatkan thread Twitter/X sebanyak 5-7 tweet yang memikat berdasarkan inti video ini!"
-        with q_cols[1]:
-            if st.button("📧 Buat Email Rangkuman Tim", use_container_width=True):
-                quick_query = "Buatkan draf email profesional untuk tim yang menjelaskan kesimpulan dan keputusan dari video ini."
-        with q_cols[2]:
-            if st.button("💬 Kutipan / Quotes Terbaik", use_container_width=True):
-                quick_query = "Kutipkan 3-5 pernyataan terbaik dan paling menginspirasi dari pembicara beserta timestamp-nya!"
-        with q_cols[3]:
-            if st.button("❓ Buat 5 Soal Kuis (Q&A)", use_container_width=True):
-                quick_query = "Buatkan 5 pertanyaan dan jawaban penting untuk menguji pemahaman penonton atas video ini."
-
-        # Display Chat History
-        for msg in st.session_state.chat_history:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
-                
-        user_input = st.chat_input("Tanyakan apa saja seputar video ini (misal: di menit berapa dia bahas X?)...")
-        active_prompt = quick_query or user_input
+    # --- TAB 2: ADD NEW USER ---
+    with tab_add:
+        st.markdown("### ➕ Tambah Pengguna Baru")
+        st.markdown("Buat akun baru untuk rekan tim atau klien Anda agar bisa login ke web ini.")
         
-        if active_prompt:
-            st.session_state.chat_history.append({"role": "user", "content": active_prompt})
-            with st.chat_message("user"):
-                st.markdown(active_prompt)
-                
-            with st.chat_message("assistant"):
-                with st.spinner("AI Agent sedang mencari jawaban dari transkrip video..."):
-                    reply = chat_with_video_agent(
-                        st.session_state.chat_history,
-                        active_prompt,
-                        st.session_state.formatted_transcript,
-                        api_key
-                    )
-                    st.markdown(reply)
-                    st.session_state.chat_history.append({"role": "assistant", "content": reply})
-
-    # --- TAB 3: TRANSCRIPT EXPLORER ---
-    with tab_transcript:
-        st.markdown("### 📜 Pencari Transkrip & Timestamp")
-        search_query = st.text_input("🔍 Cari kata kunci percakapan:", placeholder="Ketik kata yang ingin Anda cari...")
-        
-        if st.session_state.transcript_data:
-            results = []
-            for item in st.session_state.transcript_data:
-                text = item['text'].replace('\n', ' ')
-                if not search_query or search_query.lower() in text.lower():
-                    t_str = format_timestamp(item['start'])
-                    results.append(f"<span style='color:#38bdf8; font-weight:600;'>[{t_str}]</span> {text}")
+        with st.form("add_user_form", clear_on_submit=True):
+            new_user = st.text_input("Username Baru", placeholder="Contoh: budi_santoso")
+            new_pass = st.text_input("Password Baru", type="password", placeholder="Minimal 6 karakter")
+            new_role = st.selectbox("Role / Hak Akses", ["Member", "Admin"])
+            add_btn = st.form_submit_button("Simpan User Baru 💾", type="primary")
+            
+            if add_btn:
+                ok, msg = add_new_user(new_user, new_pass, new_role)
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
                     
-            st.caption(f"Menampilkan {len(results)} baris percakapan:")
+    # --- TAB 3: MANAGE / DELETE USER ---
+    with tab_manage:
+        st.markdown("### ⚙️ Ubah Password, Role, atau Hapus User")
+        users = get_all_users()
+        user_names = [u[1] for u in users]
+        
+        selected_user = st.selectbox("Pilih Pengguna yang Ingin Dikelola:", user_names)
+        
+        col_m1, col_m2 = st.columns(2)
+        with col_m1:
+            st.markdown("#### 🔑 Reset Password")
+            with st.form("reset_pass_form"):
+                new_pw = st.text_input(f"Password Baru untuk '{selected_user}'", type="password")
+                submit_pw = st.form_submit_button("Update Password 🔒")
+                if submit_pw:
+                    ok, msg = update_user_password(selected_user, new_pw)
+                    if ok:
+                        st.success(msg)
+                    else:
+                        st.error(msg)
+                        
+        with col_m2:
+            st.markdown("#### 🛡️ Ubah Role")
+            with st.form("change_role_form"):
+                current_u = [u for u in users if u[1] == selected_user][0]
+                target_role = st.selectbox("Pilih Role Baru:", ["Admin", "Member"], index=0 if current_u[2] == "Admin" else 1)
+                submit_role = st.form_submit_button("Update Role ⚡")
+                if submit_role:
+                    ok, msg = update_user_role(selected_user, target_role)
+                    if ok:
+                        st.success(msg)
+                        st.rerun()
+                    else:
+                        st.error(msg)
+                        
+        st.markdown("---")
+        st.markdown("#### 🗑️ Hapus Pengguna")
+        if selected_user == "Galunk":
+            st.warning("⚠️ Akun Administrator Utama ('Galunk') dilindungi dan tidak dapat dihapus.")
+        else:
+            if st.button(f"Hapus Akun '{selected_user}' Secara Permanen", type="secondary"):
+                ok, msg = delete_user(selected_user)
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
+
+
+# ========================================================
+# VIEW 2: YOUTUBE INTELLIGENCE & AI AGENT
+# ========================================================
+elif st.session_state.app_nav == "Intelligence":
+    st.markdown("""
+    <div class="main-header">
+        <div class="main-title">StreamSense AI Intelligence</div>
+        <div class="sub-title">Ubah tayangan Live Streaming dan Video YouTube berjam-jam menjadi intisari teks siap baca, poin-poin kunci, dan diskusikan langsung dengan AI Agent Anda.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # --- INPUT SECTION (If no video analyzed yet) ---
+    if not st.session_state.summary_result:
+        col_input, col_btn = st.columns([4, 1.2])
+        with col_input:
+            url_input = st.text_input(
+                "Tempel Link YouTube atau Video ID di sini:",
+                placeholder="https://www.youtube.com/watch?v=... atau https://www.youtube.com/live/...",
+                label_visibility="collapsed"
+            )
+        with col_btn:
+            process_btn = st.button("⚡ Analisis Sekarang", use_container_width=True, type="primary")
+
+        if process_btn and url_input:
+            vid_id = extract_video_id(url_input)
+            if not vid_id:
+                st.error("❌ Format URL YouTube tidak valid. Pastikan link benar.")
+            elif not api_key:
+                st.error("❌ Gemini API Key belum terpasang. Periksa sidebar atau file .env.")
+            else:
+                with st.status("🚀 AI Agent sedang memproses tayangan...", expanded=True) as status:
+                    st.write("1️⃣ Mengambil transkrip & data percakapan YouTube...")
+                    try:
+                        data, lang = fetch_transcript_data(vid_id)
+                    except Exception as e:
+                        data, lang = None, None
+                        st.error(f"Gagal mengambil transkrip: {e}")
+                        
+                    if not data:
+                        status.update(label="❌ Gagal mengekstrak transkrip dari video ini.", state="error")
+                    else:
+                        st.write(f"✓ Berhasil mengekstrak {len(data)} baris percakapan ({lang}).")
+                        
+                        total_words = sum(len(item['text'].split()) for item in data)
+                        duration_secs = data[-1]['start'] + data[-1]['duration']
+                        dur_str = format_timestamp(duration_secs)
+                        
+                        st.session_state.stats = {
+                            "duration": dur_str,
+                            "words": total_words,
+                            "lang": lang
+                        }
+                        
+                        formatted_lines = []
+                        for item in data:
+                            t_str = format_timestamp(item['start'])
+                            formatted_lines.append(f"[{t_str}] {item['text'].replace(chr(10), ' ')}")
+                        formatted_transcript = "\n".join(formatted_lines)
+                        
+                        st.write("2️⃣ AI Agent sedang membaca & menganalisis seluruh isi video...")
+                        summary = generate_ai_summary(formatted_transcript, api_key)
+                        
+                        st.session_state.transcript_data = data
+                        st.session_state.formatted_transcript = formatted_transcript
+                        st.session_state.summary_result = summary
+                        st.session_state.video_id = vid_id
+                        st.session_state.video_url = url_input
+                        
+                        status.update(label="✅ Analisis Selesai! Selamat membaca.", state="complete")
+                        st.rerun()
+
+    # --- DISPLAY DASHBOARD WHEN READY ---
+    if st.session_state.summary_result:
+        m1, m2, m3, m4 = st.columns(4)
+        with m1:
             st.markdown(f"""
-            <div class="transcript-box">
-                {'<br>'.join(results)}
+            <div class="metric-card">
+                <div class="metric-value">{st.session_state.stats.get('duration', '-')}</div>
+                <div class="metric-label">⏱️ Total Durasi</div>
             </div>
             """, unsafe_allow_html=True)
-
-    # --- TAB 4: EXPORT ---
-    with tab_export:
-        st.markdown("### 📥 Ekspor Hasil Rangkuman & Data")
-        st.markdown("Simpan hasil rangkuman dan data transkrip untuk dokumentasi Anda.")
+        with m2:
+            st.markdown(f"""
+            <div class="metric-card">
+                <div class="metric-value">{st.session_state.stats.get('words', 0):,}</div>
+                <div class="metric-label">📝 Kata Terekam</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with m3:
+            reading_time = max(1, st.session_state.stats.get('words', 0) // 180)
+            st.markdown(f"""
+            <div class="metric-card">
+                <div class="metric-value">{reading_time} mnt</div>
+                <div class="metric-label">☕ Waktu Baca Asli</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with m4:
+            st.markdown(f"""
+            <div class="metric-card">
+                <div class="metric-value">< 3 mnt</div>
+                <div class="metric-label">⚡ Waktu Rangkuman</div>
+            </div>
+            """, unsafe_allow_html=True)
+            
+        st.markdown("<br>", unsafe_allow_html=True)
         
-        col_dl1, col_dl2 = st.columns(2)
-        with col_dl1:
-            st.download_button(
-                label="📄 Unduh Rangkuman AI (.md)",
-                data=st.session_state.summary_result,
-                file_name=f"rangkuman_{st.session_state.video_id}.md",
-                mime="text/markdown",
-                use_container_width=True
-            )
-        with col_dl2:
-            st.download_button(
-                label="📜 Unduh Transkrip Lengkap (.txt)",
-                data=st.session_state.formatted_transcript,
-                file_name=f"transkrip_{st.session_state.video_id}.txt",
-                mime="text/plain",
-                use_container_width=True
-            )
+        tab_summary, tab_agent, tab_transcript, tab_export = st.tabs([
+            "📋 Rangkuman & Intelijen",
+            "🤖 Tanya AI Agent (Chat Video)",
+            "📜 Transkrip Lengkap",
+            "📥 Unduh & Simpan"
+        ])
+        
+        with tab_summary:
+            st.markdown(st.session_state.summary_result)
+            
+        with tab_agent:
+            st.markdown("### 🤖 Diskusikan Video Ini dengan AI Agent")
+            st.caption("AI Agent telah mempelajari seluruh transkrip percakapan video ini dan siap menjawab apa pun.")
+            
+            st.markdown("**⚡ Pilihan Cepat (Klik untuk membuat):**")
+            q_cols = st.columns(4)
+            quick_query = None
+            with q_cols[0]:
+                if st.button("📱 Buat Thread Twitter/X", use_container_width=True):
+                    quick_query = "Buatkan thread Twitter/X sebanyak 5-7 tweet yang memikat berdasarkan inti video ini!"
+            with q_cols[1]:
+                if st.button("📧 Buat Email Rangkuman Tim", use_container_width=True):
+                    quick_query = "Buatkan draf email profesional untuk tim yang menjelaskan kesimpulan dan keputusan dari video ini."
+            with q_cols[2]:
+                if st.button("💬 Kutipan / Quotes Terbaik", use_container_width=True):
+                    quick_query = "Kutipkan 3-5 pernyataan terbaik dan paling menginspirasi dari pembicara beserta timestamp-nya!"
+            with q_cols[3]:
+                if st.button("❓ Buat 5 Soal Kuis (Q&A)", use_container_width=True):
+                    quick_query = "Buatkan 5 pertanyaan dan jawaban penting untuk menguji pemahaman penonton atas video ini."
+
+            for msg in st.session_state.chat_history:
+                with st.chat_message(msg["role"]):
+                    st.markdown(msg["content"])
+                    
+            user_input = st.chat_input("Tanyakan apa saja seputar video ini (misal: di menit berapa dia bahas X?)...")
+            active_prompt = quick_query or user_input
+            
+            if active_prompt:
+                st.session_state.chat_history.append({"role": "user", "content": active_prompt})
+                with st.chat_message("user"):
+                    st.markdown(active_prompt)
+                    
+                with st.chat_message("assistant"):
+                    with st.spinner("AI Agent sedang mencari jawaban dari transkrip video..."):
+                        reply = chat_with_video_agent(
+                            st.session_state.chat_history,
+                            active_prompt,
+                            st.session_state.formatted_transcript,
+                            api_key
+                        )
+                        st.markdown(reply)
+                        st.session_state.chat_history.append({"role": "assistant", "content": reply})
+
+        with tab_transcript:
+            st.markdown("### 📜 Pencari Transkrip & Timestamp")
+            search_query = st.text_input("🔍 Cari kata kunci percakapan:", placeholder="Ketik kata yang ingin Anda cari...")
+            
+            if st.session_state.transcript_data:
+                results = []
+                for item in st.session_state.transcript_data:
+                    text = item['text'].replace('\n', ' ')
+                    if not search_query or search_query.lower() in text.lower():
+                        t_str = format_timestamp(item['start'])
+                        results.append(f"<span style='color:#38bdf8; font-weight:600;'>[{t_str}]</span> {text}")
+                        
+                st.caption(f"Menampilkan {len(results)} baris percakapan:")
+                st.markdown(f"""
+                <div class="transcript-box">
+                    {'<br>'.join(results)}
+                </div>
+                """, unsafe_allow_html=True)
+
+        with tab_export:
+            st.markdown("### 📥 Ekspor Hasil Rangkuman & Data")
+            st.markdown("Simpan hasil rangkuman dan data transkrip untuk dokumentasi Anda.")
+            
+            col_dl1, col_dl2 = st.columns(2)
+            with col_dl1:
+                st.download_button(
+                    label="📄 Unduh Rangkuman AI (.md)",
+                    data=st.session_state.summary_result,
+                    file_name=f"rangkuman_{st.session_state.video_id}.md",
+                    mime="text/markdown",
+                    use_container_width=True
+                )
+            with col_dl2:
+                st.download_button(
+                    label="📜 Unduh Transkrip Lengkap (.txt)",
+                    data=st.session_state.formatted_transcript,
+                    file_name=f"transkrip_{st.session_state.video_id}.txt",
+                    mime="text/plain",
+                    use_container_width=True
+                )
