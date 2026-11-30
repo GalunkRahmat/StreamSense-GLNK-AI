@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import io
+import base64
 import tempfile
 import sqlite3
 import hashlib
@@ -12,6 +13,7 @@ from youtube_transcript_api._errors import TranscriptsDisabled, NoTranscriptFoun
 from gtts import gTTS
 from google import genai
 from google.genai import types
+from audio_recorder_component import smart_audio_recorder
 
 # --- DATABASE & AUTHENTICATION SYSTEM ---
 DB_FILE = "users.db"
@@ -284,6 +286,10 @@ TRANSLATIONS = {
         "mic_ph": "Bicaralah di depan mikrofon untuk merekam wawancara, rapat, atau ide...",
         "mic_btn": "⚡ Analisis Rekaman Suara Ini",
         "mic_empty": "Belum ada rekaman suara yang diambil.",
+        "tab_smart_mic": "🎙️ Perekam Cerdas (Tombol Jeda, Lanjut & Stop Berjarak)",
+        "tab_simple_mic": "🎙️ Perekam Cepat (Bawaan)",
+        "mic_ready_msg": "✅ Rekaman suara tersimpan & siap dianalisis!",
+        "mic_safety_tip": "💡 **Pembeda Visual & Jarak Aman:** Tombol **⏸️ Jeda (Pause)** (berwarna kuning keemasan) dan tombol **⏹️ Selesai (Stop)** (berwarna merah) diposisikan dengan jarak aman agar Anda tidak salah tekan ketika merekam percakapan penting.",
         "status_processing": "🚀 AI Agent sedang menganalisis konten...",
         "status_audio_processing": "🎧 AI sedang mendengarkan & mentranskrip rekaman audio...",
         "status_step1": "1️⃣ Memeriksa transkrip percakapan YouTube...",
@@ -382,6 +388,10 @@ TRANSLATIONS = {
         "mic_ph": "Speak into your microphone to record interviews, meetings, or thoughts...",
         "mic_btn": "⚡ Analyze Live Voice Recording",
         "mic_empty": "No voice recording captured yet.",
+        "tab_smart_mic": "🎙️ Smart Recorder (Pause, Resume & Spaced Stop)",
+        "tab_simple_mic": "🎙️ Quick Recorder (Built-in)",
+        "mic_ready_msg": "✅ Voice recording saved & ready for analysis!",
+        "mic_safety_tip": "💡 **Visual Separation & Safe Spacing:** The **⏸️ Pause** button (golden amber) and the **⏹️ Stop** button (vibrant red) are placed with dedicated safe distance to prevent accidental misclicks during important interviews or meetings.",
         "status_processing": "🚀 AI Agent is analyzing media...",
         "status_audio_processing": "🎧 AI is listening & transcribing audio recording...",
         "status_step1": "1️⃣ Checking YouTube transcript data...",
@@ -703,7 +713,16 @@ A: Answer 5.
         )
     elif input_type == 'audio_bytes':
         # SOLUSI: Gunakan Google Files API via Temporary File agar audio rekaman besar (hingga ratusan MB) tidak crash/kena batas payload!
-        ext = ".wav" if "wav" in mime_type else ".mp3"
+        if "webm" in mime_type:
+            ext = ".webm"
+        elif "wav" in mime_type:
+            ext = ".wav"
+        elif "ogg" in mime_type:
+            ext = ".ogg"
+        elif "mp4" in mime_type or "m4a" in mime_type:
+            ext = ".m4a"
+        else:
+            ext = ".mp3"
         tmp_path = None
         uploaded_file = None
         try:
@@ -1134,49 +1153,116 @@ elif st.session_state.app_nav == "Intelligence":
         # --- MODE 3: LIVE MICROPHONE RECORDING ---
         elif input_mode == t("mode_live_mic"):
             st.markdown(f"#### 🎙️ {t('mic_label')}")
-            st.caption(t("mic_ph"))
+            st.info(t("mic_safety_tip"))
             
-            mic_audio = st.audio_input(t("mic_label"), label_visibility="collapsed")
+            tab_smart, tab_quick = st.tabs([t("tab_smart_mic"), t("tab_simple_mic")])
             
-            if st.button(t("mic_btn"), type="primary"):
-                if not mic_audio:
-                    st.error(t("mic_empty"))
-                elif not api_key:
-                    st.error(t("apikey_missing"))
-                else:
-                    with st.status(t("status_audio_processing"), expanded=True) as status:
-                        st.write("1️⃣ Mengambil rekaman suara mikrofon...")
-                        audio_data = mic_audio.read()
-                        
-                        st.write("2️⃣ Mengunggah ke Google Cloud Files API & Menganalisis seluruh rekaman...")
-                        try:
-                            raw_output = generate_comprehensive_intelligence(audio_data, 'audio_bytes', tone_mode, target_lang, api_key, "audio/wav")
-                        except Exception as e:
-                            raw_output = None
-                            st.error(f"Gagal menganalisis suara mikrofon: {e}")
+            with tab_smart:
+                rec_result = smart_audio_recorder(lang=st.session_state.ui_lang, key="smart_recorder_instance")
+                
+                # Check if audio was captured from smart recorder
+                if rec_result and isinstance(rec_result, dict) and rec_result.get("dataUrl"):
+                    data_url = rec_result["dataUrl"]
+                    try:
+                        header, b64_str = data_url.split(",", 1)
+                        detected_mime = header.split(";")[0].replace("data:", "") or "audio/webm"
+                        decoded_audio = base64.b64decode(b64_str)
+                        st.session_state["smart_mic_audio"] = decoded_audio
+                        st.session_state["smart_mic_mime"] = detected_mime
+                        duration_sec = rec_result.get("duration", 0)
+                        size_mb = len(decoded_audio) / (1024 * 1024)
+                        st.success(f"{t('mic_ready_msg')} (⏱️ {duration_sec // 60:02d}:{duration_sec % 60:02d} • {size_mb:.2f} MB)")
+                    except Exception as e:
+                        st.warning(f"Error decoding audio: {e}")
+                elif rec_result is None:
+                    # If reset or re-recorded
+                    st.session_state.pop("smart_mic_audio", None)
+                    st.session_state.pop("smart_mic_mime", None)
+                
+                if st.button(t("mic_btn"), type="primary", key="btn_run_smart_mic"):
+                    audio_to_process = st.session_state.get("smart_mic_audio")
+                    audio_mime = st.session_state.get("smart_mic_mime", "audio/webm")
+                    
+                    if not audio_to_process:
+                        st.error(t("mic_empty"))
+                    elif not api_key:
+                        st.error(t("apikey_missing"))
+                    else:
+                        with st.status(t("status_audio_processing"), expanded=True) as status:
+                            st.write("1️⃣ Mempersiapkan rekaman suara mikrofon...")
+                            st.write("2️⃣ Mengunggah ke Google Cloud Files API & Menganalisis seluruh rekaman...")
+                            try:
+                                raw_output = generate_comprehensive_intelligence(audio_to_process, 'audio_bytes', tone_mode, target_lang, api_key, audio_mime)
+                            except Exception as e:
+                                raw_output = None
+                                st.error(f"Gagal menganalisis suara mikrofon: {e}")
+                                
+                            if raw_output:
+                                st.write(t("status_step3"))
+                                summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
+                                ai_audio_recap = generate_audio_speech(summary_text, target_lang)
+                                
+                                st.session_state.transcript_data = None
+                                st.session_state.formatted_transcript = extracted_t or "Transkrip rekaman suara langsung."
+                                st.session_state.summary_result = summary_text
+                                st.session_state.mindmap_mermaid = mindmap_mermaid
+                                st.session_state.flashcards_raw = flashcards_raw
+                                st.session_state.audio_bytes = ai_audio_recap
+                                st.session_state.video_id = "live_mic"
+                                st.session_state.video_url = f"Live Voice ({datetime.now().strftime('%H:%M:%S')})"
+                                st.session_state.stats = {
+                                    "duration": "Live Mic",
+                                    "words": len(summary_text.split()),
+                                    "lang": target_lang
+                                }
+                                status.update(label=t("status_done"), state="complete")
+                                st.rerun()
+                            else:
+                                status.update(label="❌ Gagal memproses rekaman suara.", state="error")
+            
+            with tab_quick:
+                st.caption(t("mic_ph"))
+                mic_audio = st.audio_input(t("mic_label"), label_visibility="collapsed", key="quick_mic_input")
+                
+                if st.button(t("mic_btn"), type="primary", key="btn_run_quick_mic"):
+                    if not mic_audio:
+                        st.error(t("mic_empty"))
+                    elif not api_key:
+                        st.error(t("apikey_missing"))
+                    else:
+                        with st.status(t("status_audio_processing"), expanded=True) as status:
+                            st.write("1️⃣ Mengambil rekaman suara mikrofon...")
+                            audio_data = mic_audio.read()
                             
-                        if raw_output:
-                            st.write(t("status_step3"))
-                            summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
-                            ai_audio_recap = generate_audio_speech(summary_text, target_lang)
-                            
-                            st.session_state.transcript_data = None
-                            st.session_state.formatted_transcript = extracted_t or "Transkrip rekaman suara langsung."
-                            st.session_state.summary_result = summary_text
-                            st.session_state.mindmap_mermaid = mindmap_mermaid
-                            st.session_state.flashcards_raw = flashcards_raw
-                            st.session_state.audio_bytes = ai_audio_recap
-                            st.session_state.video_id = "live_mic"
-                            st.session_state.video_url = f"Live Voice ({datetime.now().strftime('%H:%M:%S')})"
-                            st.session_state.stats = {
-                                "duration": "Live Mic",
-                                "words": len(summary_text.split()),
-                                "lang": target_lang
-                            }
-                            status.update(label=t("status_done"), state="complete")
-                            st.rerun()
-                        else:
-                            status.update(label="❌ Gagal memproses rekaman suara.", state="error")
+                            st.write("2️⃣ Mengunggah ke Google Cloud Files API & Menganalisis seluruh rekaman...")
+                            try:
+                                raw_output = generate_comprehensive_intelligence(audio_data, 'audio_bytes', tone_mode, target_lang, api_key, "audio/wav")
+                            except Exception as e:
+                                raw_output = None
+                                st.error(f"Gagal menganalisis suara mikrofon: {e}")
+                                
+                            if raw_output:
+                                st.write(t("status_step3"))
+                                summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
+                                ai_audio_recap = generate_audio_speech(summary_text, target_lang)
+                                
+                                st.session_state.transcript_data = None
+                                st.session_state.formatted_transcript = extracted_t or "Transkrip rekaman suara langsung."
+                                st.session_state.summary_result = summary_text
+                                st.session_state.mindmap_mermaid = mindmap_mermaid
+                                st.session_state.flashcards_raw = flashcards_raw
+                                st.session_state.audio_bytes = ai_audio_recap
+                                st.session_state.video_id = "live_mic"
+                                st.session_state.video_url = f"Live Voice ({datetime.now().strftime('%H:%M:%S')})"
+                                st.session_state.stats = {
+                                    "duration": "Live Mic",
+                                    "words": len(summary_text.split()),
+                                    "lang": target_lang
+                                }
+                                status.update(label=t("status_done"), state="complete")
+                                st.rerun()
+                            else:
+                                status.update(label="❌ Gagal memproses rekaman suara.", state="error")
 
         # --- MODE 4: MANUAL TEXT ---
         else:

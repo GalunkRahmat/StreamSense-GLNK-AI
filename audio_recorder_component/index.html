@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Audio Recorder with Pause & Resume</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background: transparent;
+      color: #e2e8f0;
+      padding: 8px;
+      overflow-x: hidden;
+    }
+
+    .recorder-card {
+      background: linear-gradient(145deg, #1e293b, #0f172a);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      max-width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Header & Status Section */
+    .status-container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .status-ready {
+      background: rgba(100, 116, 139, 0.2);
+      color: #94a3b8;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+
+    .status-recording {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+
+    .status-paused {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+
+    .status-completed {
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background-color: currentColor;
+    }
+
+    .dot-pulsing {
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.9); opacity: 0.8; }
+      50% { transform: scale(1.3); opacity: 1; filter: drop-shadow(0 0 6px #ef4444); }
+      100% { transform: scale(0.9); opacity: 0.8; }
+    }
+
+    .timer-display {
+      font-family: "SF Mono", Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 26px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: 1.5px;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 4px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Waveform visualizer container */
+    .wave-container {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      margin: 16px 0 24px 0;
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 10px;
+      padding: 0 16px;
+    }
+
+    .wave-bar {
+      width: 4px;
+      height: 8px;
+      background: #475569;
+      border-radius: 3px;
+      transition: height 0.15s ease;
+    }
+
+    .wave-bar.active {
+      background: linear-gradient(180deg, #f43f5e, #f59e0b);
+      animation: wave 1s ease-in-out infinite alternate;
+    }
+
+    .wave-bar.paused {
+      background: #f59e0b;
+      height: 12px !important;
+      animation: none !important;
+    }
+
+    @keyframes wave {
+      0% { height: 8px; }
+      50% { height: 36px; }
+      100% { height: 14px; }
+    }
+
+    /* Buttons Container with Generous Spacing */
+    .buttons-container {
+      display: flex;
+      gap: 24px; /* JARAK TEGAS AGAR TIDAK SALAH TEKAN */
+      justify-content: center;
+      align-items: center;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 170px;
+      max-width: 260px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 14px 20px;
+      font-size: 15px;
+      font-weight: 700;
+      border-radius: 12px;
+      cursor: pointer;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-hint {
+      font-size: 11px;
+      color: #94a3b8;
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    /* Start Button (Green/Primary) */
+    .btn-start {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(16, 185, 129, 0.35);
+    }
+    .btn-start:hover {
+      background: linear-gradient(135deg, #059669, #047857);
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5);
+    }
+
+    /* Pause Button (Gold / Amber with distinct border) */
+    .btn-pause {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35);
+      border: 2px solid #fbbf24;
+    }
+    .btn-pause:hover {
+      background: linear-gradient(135deg, #d97706, #b45309);
+      box-shadow: 0 6px 20px rgba(245, 158, 11, 0.5);
+    }
+
+    /* Resume Button (Cyan / Blue) */
+    .btn-resume {
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(2, 132, 199, 0.35);
+      border: 2px solid #38bdf8;
+    }
+    .btn-resume:hover {
+      background: linear-gradient(135deg, #0369a1, #075985);
+      box-shadow: 0 6px 20px rgba(2, 132, 199, 0.5);
+    }
+
+    /* Stop Button (Red / Solid Danger) */
+    .btn-stop {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(239, 68, 68, 0.35);
+      border: 2px solid #f87171;
+    }
+    .btn-stop:hover {
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Reset / Retake Button (Muted Outline) */
+    .btn-reset {
+      background: rgba(51, 65, 85, 0.8);
+      color: #cbd5e1;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: none;
+    }
+    .btn-reset:hover {
+      background: rgba(71, 85, 105, 0.9);
+      color: #ffffff;
+    }
+
+    /* Preview Audio Player Section */
+    .player-section {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+    }
+
+    audio {
+      width: 100%;
+      max-width: 500px;
+      border-radius: 30px;
+      outline: none;
+    }
+
+    .success-note {
+      font-size: 13px;
+      color: #34d399;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="recorder-card">
+    <!-- Header Status & Timer -->
+    <div class="status-container">
+      <div id="statusBadge" class="status-badge status-ready">
+        <span class="dot"></span>
+        <span id="statusText">Mikrofon Siap Digunakan</span>
+      </div>
+      <div class="timer-display" id="timerDisplay">00:00</div>
+    </div>
+
+    <!-- Live Audio Waveform Animation -->
+    <div class="wave-container" id="waveContainer">
+      <!-- 24 wave bars -->
+      <div class="wave-bar" style="animation-delay: 0.1s"></div>
+      <div class="wave-bar" style="animation-delay: 0.3s"></div>
+      <div class="wave-bar" style="animation-delay: 0.2s"></div>
+      <div class="wave-bar" style="animation-delay: 0.5s"></div>
+      <div class="wave-bar" style="animation-delay: 0.4s"></div>
+      <div class="wave-bar" style="animation-delay: 0.1s"></div>
+      <div class="wave-bar" style="animation-delay: 0.6s"></div>
+      <div class="wave-bar" style="animation-delay: 0.2s"></div>
+      <div class="wave-bar" style="animation-delay: 0.4s"></div>
+      <div class="wave-bar" style="animation-delay: 0.7s"></div>
+      <div class="wave-bar" style="animation-delay: 0.3s"></div>
+      <div class="wave-bar" style="animation-delay: 0.5s"></div>
+      <div class="wave-bar" style="animation-delay: 0.2s"></div>
+      <div class="wave-bar" style="animation-delay: 0.8s"></div>
+      <div class="wave-bar" style="animation-delay: 0.4s"></div>
+      <div class="wave-bar" style="animation-delay: 0.6s"></div>
+      <div class="wave-bar" style="animation-delay: 0.3s"></div>
+      <div class="wave-bar" style="animation-delay: 0.1s"></div>
+      <div class="wave-bar" style="animation-delay: 0.5s"></div>
+      <div class="wave-bar" style="animation-delay: 0.2s"></div>
+      <div class="wave-bar" style="animation-delay: 0.7s"></div>
+      <div class="wave-bar" style="animation-delay: 0.4s"></div>
+      <div class="wave-bar" style="animation-delay: 0.3s"></div>
+      <div class="wave-bar" style="animation-delay: 0.1s"></div>
+    </div>
+
+    <!-- Controls Container with Clear Physical Distance (Gap) -->
+    <div class="buttons-container">
+      
+      <!-- 1. Start Button (Displayed only when Idle) -->
+      <div class="btn-wrapper" id="startWrapper">
+        <button id="btnStart" class="btn btn-start">
+          <span>🎙️</span> <span id="labelStart">Mulai Merekam</span>
+        </button>
+        <span class="btn-hint" id="hintStart">Klik untuk memulai percakapan</span>
+      </div>
+
+      <!-- 2. Pause / Resume Button (Displayed when Active) -->
+      <div class="btn-wrapper hidden" id="pauseResumeWrapper">
+        <button id="btnPauseResume" class="btn btn-pause">
+          <span id="iconPauseResume">⏸️</span> <span id="labelPauseResume">Jeda (Pause)</span>
+        </button>
+        <span class="btn-hint" id="hintPauseResume">Hentikan sejenak saat jeda bicara</span>
+      </div>
+
+      <!-- 3. Stop Button (Displayed when Active, with Gap from Pause) -->
+      <div class="btn-wrapper hidden" id="stopWrapper">
+        <button id="btnStop" class="btn btn-stop">
+          <span>⏹️</span> <span id="labelStop">Selesai & Simpan</span>
+        </button>
+        <span class="btn-hint" id="hintStop">Selesaikan rekaman untuk dianalisis</span>
+      </div>
+
+      <!-- 4. Re-record Button (Displayed when Finished) -->
+      <div class="btn-wrapper hidden" id="resetWrapper">
+        <button id="btnReset" class="btn btn-reset">
+          <span>🔄</span> <span id="labelReset">Rekam Ulang</span>
+        </button>
+        <span class="btn-hint" id="hintReset">Hapus & rekam dari awal</span>
+      </div>
+
+    </div>
+
+    <!-- Playback Section (Displayed after Stopping) -->
+    <div class="player-section hidden" id="playerSection">
+      <div class="success-note" id="successNote">
+        <span>✅</span> <span id="labelSuccess">Rekaman berhasil disimpan! Dengarkan kembali di bawah:</span>
+      </div>
+      <audio id="audioPlayback" controls></audio>
+    </div>
+  </div>
+
+  <script>
+    // --- BILINGUAL STRINGS ---
+    const I18N = {
+      id: {
+        ready: "Mikrofon Siap Digunakan",
+        recording: "Sedang Merekam Suara...",
+        paused: "Rekaman Dijeda (Suara Tidak Terekam)",
+        completed: "Rekaman Selesai & Tersimpan",
+        btn_start: "Mulai Merekam",
+        hint_start: "Klik untuk memulai percakapan",
+        btn_pause: "Jeda (Pause)",
+        hint_pause: "Hentikan sejenak saat jeda bicara",
+        btn_resume: "Lanjutkan (Resume)",
+        hint_resume: "Lanjutkan perekaman suara",
+        btn_stop: "Selesai & Simpan",
+        hint_stop: "Selesaikan rekaman untuk dianalisis",
+        btn_reset: "Rekam Ulang",
+        hint_reset: "Hapus & rekam dari awal",
+        success: "Rekaman berhasil disimpan! Dengarkan kembali di bawah:",
+        mic_error: "Gagal mengakses mikrofon. Pastikan izin mikrofon telah diberikan di browser."
+      },
+      en: {
+        ready: "Microphone Ready",
+        recording: "Recording Voice...",
+        paused: "Recording Paused (Audio Not Captured)",
+        completed: "Recording Complete & Saved",
+        btn_start: "Start Recording",
+        hint_start: "Click to start recording voice",
+        btn_pause: "Pause",
+        hint_pause: "Temporarily pause while waiting",
+        btn_resume: "Resume",
+        hint_resume: "Continue voice recording",
+        btn_stop: "Finish & Save",
+        hint_stop: "Complete recording to analyze",
+        btn_reset: "Record Again",
+        hint_reset: "Discard & record anew",
+        success: "Recording saved! Listen to playback below:",
+        mic_error: "Cannot access microphone. Please grant mic permission in your browser."
+      }
+    };
+
+    let currentLang = "id";
+
+    // --- STREAMLIT COMPONENT PROTOCOL ---
+    function sendMessageToStreamlitClient(type, data) {
+      const outData = Object.assign({
+        isStreamlitMessage: true,
+        type: type,
+      }, data);
+      window.parent.postMessage(outData, "*");
+    }
+
+    function setComponentValue(value) {
+      sendMessageToStreamlitClient("streamlit:setComponentValue", { value: value });
+    }
+
+    function setFrameHeight() {
+      // Add slight buffer to avoid any scrollbar
+      const height = document.body.scrollHeight + 15;
+      sendMessageToStreamlitClient("streamlit:setFrameHeight", { height: height });
+    }
+
+    // --- DOM ELEMENTS ---
+    const statusBadge = document.getElementById("statusBadge");
+    const statusText = document.getElementById("statusText");
+    const timerDisplay = document.getElementById("timerDisplay");
+    const waveBars = document.querySelectorAll(".wave-bar");
+
+    const startWrapper = document.getElementById("startWrapper");
+    const pauseResumeWrapper = document.getElementById("pauseResumeWrapper");
+    const stopWrapper = document.getElementById("stopWrapper");
+    const resetWrapper = document.getElementById("resetWrapper");
+
+    const btnStart = document.getElementById("btnStart");
+    const btnPauseResume = document.getElementById("btnPauseResume");
+    const btnStop = document.getElementById("btnStop");
+    const btnReset = document.getElementById("btnReset");
+
+    const iconPauseResume = document.getElementById("iconPauseResume");
+    const labelPauseResume = document.getElementById("labelPauseResume");
+    const hintPauseResume = document.getElementById("hintPauseResume");
+
+    const playerSection = document.getElementById("playerSection");
+    const audioPlayback = document.getElementById("audioPlayback");
+
+    // --- RECORDER STATE ---
+    let mediaStream = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let state = "idle"; // 'idle' | 'recording' | 'paused' | 'stopped'
+    let timerSeconds = 0;
+    let timerInterval = null;
+    let selectedMimeType = "audio/webm";
+
+    function updateLanguageUI(lang) {
+      currentLang = (lang === "en") ? "en" : "id";
+      const txt = I18N[currentLang];
+
+      document.getElementById("labelStart").textContent = txt.btn_start;
+      document.getElementById("hintStart").textContent = txt.hint_start;
+      document.getElementById("labelStop").textContent = txt.btn_stop;
+      document.getElementById("hintStop").textContent = txt.hint_stop;
+      document.getElementById("labelReset").textContent = txt.btn_reset;
+      document.getElementById("hintReset").textContent = txt.hint_reset;
+      document.getElementById("labelSuccess").textContent = txt.success;
+
+      if (state === "idle") {
+        statusText.textContent = txt.ready;
+      } else if (state === "recording") {
+        statusText.textContent = txt.recording;
+        labelPauseResume.textContent = txt.btn_pause;
+        hintPauseResume.textContent = txt.hint_pause;
+      } else if (state === "paused") {
+        statusText.textContent = txt.paused;
+        labelPauseResume.textContent = txt.btn_resume;
+        hintPauseResume.textContent = txt.hint_resume;
+      } else if (state === "stopped") {
+        statusText.textContent = txt.completed;
+      }
+    }
+
+    function formatTime(secs) {
+      const m = Math.floor(secs / 60).toString().padStart(2, "0");
+      const s = (secs % 60).toString().padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function setWaveState(waveState) {
+      waveBars.forEach(bar => {
+        bar.className = "wave-bar";
+        if (waveState === "active") {
+          bar.classList.add("active");
+        } else if (waveState === "paused") {
+          bar.classList.add("paused");
+        }
+      });
+    }
+
+    // --- RECORDER ACTIONS ---
+    async function startRecording() {
+      try {
+        recordedChunks = [];
+        timerSeconds = 0;
+        timerDisplay.textContent = "00:00";
+
+        // Request microphone stream with clean audio filters
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          }
+        });
+
+        // Determine supported mime type
+        selectedMimeType = "audio/webm;codecs=opus";
+        if (!MediaRecorder.isTypeSupported(selectedMimeType)) {
+          selectedMimeType = "audio/webm";
+        }
+        if (!MediaRecorder.isTypeSupported(selectedMimeType)) {
+          selectedMimeType = "audio/mp4";
+        }
+        if (!MediaRecorder.isTypeSupported(selectedMimeType)) {
+          selectedMimeType = "";
+        }
+
+        const options = selectedMimeType ? { mimeType: selectedMimeType } : {};
+        mediaRecorder = new MediaRecorder(mediaStream, options);
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            recordedChunks.push(e.data);
+          }
+        };
+
+        mediaRecorder.onstop = handleRecordingStopped;
+
+        // Collect chunk every 250ms
+        mediaRecorder.start(250);
+        state = "recording";
+
+        // Timer
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+          timerSeconds++;
+          timerDisplay.textContent = formatTime(timerSeconds);
+        }, 1000);
+
+        // Update UI
+        const txt = I18N[currentLang];
+        statusBadge.className = "status-badge status-recording";
+        statusBadge.querySelector(".dot").className = "dot dot-pulsing";
+        statusText.textContent = txt.recording;
+
+        setWaveState("active");
+
+        // Hide start, Show Pause & Stop (with distinct spacing)
+        startWrapper.classList.add("hidden");
+        pauseResumeWrapper.classList.remove("hidden");
+        stopWrapper.classList.remove("hidden");
+        resetWrapper.classList.add("hidden");
+        playerSection.classList.add("hidden");
+
+        // Reset pause button state
+        btnPauseResume.className = "btn btn-pause";
+        iconPauseResume.textContent = "⏸️";
+        labelPauseResume.textContent = txt.btn_pause;
+        hintPauseResume.textContent = txt.hint_pause;
+
+        setFrameHeight();
+
+      } catch (err) {
+        console.error("Mic error:", err);
+        alert(I18N[currentLang].mic_error);
+      }
+    }
+
+    function togglePauseResume() {
+      if (!mediaRecorder) return;
+      const txt = I18N[currentLang];
+
+      if (state === "recording") {
+        // --- PAUSE ---
+        mediaRecorder.pause();
+        state = "paused";
+        clearInterval(timerInterval);
+
+        statusBadge.className = "status-badge status-paused";
+        statusBadge.querySelector(".dot").className = "dot";
+        statusText.textContent = txt.paused;
+
+        setWaveState("paused");
+
+        // Change button to RESUME (Cyan/Blue)
+        btnPauseResume.className = "btn btn-resume";
+        iconPauseResume.textContent = "▶️";
+        labelPauseResume.textContent = txt.btn_resume;
+        hintPauseResume.textContent = txt.hint_resume;
+
+      } else if (state === "paused") {
+        // --- RESUME ---
+        mediaRecorder.resume();
+        state = "recording";
+
+        timerInterval = setInterval(() => {
+          timerSeconds++;
+          timerDisplay.textContent = formatTime(timerSeconds);
+        }, 1000);
+
+        statusBadge.className = "status-badge status-recording";
+        statusBadge.querySelector(".dot").className = "dot dot-pulsing";
+        statusText.textContent = txt.recording;
+
+        setWaveState("active");
+
+        // Change button back to PAUSE (Amber/Gold)
+        btnPauseResume.className = "btn btn-pause";
+        iconPauseResume.textContent = "⏸️";
+        labelPauseResume.textContent = txt.btn_pause;
+        hintPauseResume.textContent = txt.hint_pause;
+      }
+
+      setFrameHeight();
+    }
+
+    function stopRecording() {
+      if (!mediaRecorder) return;
+      clearInterval(timerInterval);
+
+      if (mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+      }
+    }
+
+    function handleRecordingStopped() {
+      state = "stopped";
+      const txt = I18N[currentLang];
+
+      // Construct audio blob
+      const actualMime = selectedMimeType || "audio/webm";
+      const blob = new Blob(recordedChunks, { type: actualMime });
+      const audioUrl = URL.createObjectURL(blob);
+
+      // Status UI
+      statusBadge.className = "status-badge status-completed";
+      statusBadge.querySelector(".dot").className = "dot";
+      statusText.textContent = txt.completed;
+      setWaveState("idle");
+
+      // Hide Pause & Stop, Show Reset and Player
+      pauseResumeWrapper.classList.add("hidden");
+      stopWrapper.classList.add("hidden");
+      resetWrapper.classList.remove("hidden");
+
+      // Display Audio Player
+      audioPlayback.src = audioUrl;
+      playerSection.classList.remove("hidden");
+
+      // Convert blob to Base64 and send to Streamlit
+      const reader = new FileReader();
+      reader.onloadend = function() {
+        const base64Data = reader.result;
+        setComponentValue({
+          dataUrl: base64Data,
+          mimeType: actualMime,
+          duration: timerSeconds,
+          timestamp: Date.now()
+        });
+        setFrameHeight();
+      };
+      reader.readAsDataURL(blob);
+
+      setFrameHeight();
+    }
+
+    function resetRecorder() {
+      // Discard recording and return to idle
+      stopRecording();
+      state = "idle";
+      recordedChunks = [];
+      timerSeconds = 0;
+      timerDisplay.textContent = "00:00";
+
+      const txt = I18N[currentLang];
+      statusBadge.className = "status-badge status-ready";
+      statusBadge.querySelector(".dot").className = "dot";
+      statusText.textContent = txt.ready;
+      setWaveState("idle");
+
+      startWrapper.classList.remove("hidden");
+      pauseResumeWrapper.classList.add("hidden");
+      stopWrapper.classList.add("hidden");
+      resetWrapper.classList.add("hidden");
+      playerSection.classList.add("hidden");
+      audioPlayback.src = "";
+
+      // Inform Streamlit that recording was cleared
+      setComponentValue(null);
+      setFrameHeight();
+    }
+
+    // --- EVENT LISTENERS ---
+    btnStart.addEventListener("click", startRecording);
+    btnPauseResume.addEventListener("click", togglePauseResume);
+    btnStop.addEventListener("click", stopRecording);
+    btnReset.addEventListener("click", resetRecorder);
+
+    // --- STREAMLIT RENDER LISTENER ---
+    window.addEventListener("message", function(event) {
+      if (event.data.type === "streamlit:render") {
+        const args = event.data.args || {};
+        if (args.lang && args.lang !== currentLang) {
+          updateLanguageUI(args.lang);
+        }
+      }
+    });
+
+    // Notify Streamlit ready
+    sendMessageToStreamlitClient("streamlit:componentReady", { apiVersion: 1 });
+    updateLanguageUI(currentLang);
+    setTimeout(setFrameHeight, 100);
+  </script>
+</body>
+</html>
