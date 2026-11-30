@@ -833,11 +833,24 @@ A: Answer 5.
 ### FLASHCARDS_END
 """
     
+    def _call_gemini_with_fallback(contents, config=None):
+        import time
+        candidate_models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']
+        last_err = None
+        for model_name in candidate_models:
+            for attempt in range(2):
+                try:
+                    kwargs = {'model': model_name, 'contents': contents}
+                    if config:
+                        kwargs['config'] = config
+                    return client.models.generate_content(**kwargs)
+                except Exception as e:
+                    last_err = e
+                    time.sleep(1)
+        raise last_err
+
     if input_type == 'url':
-        response = client.models.generate_content(
-            model='gemini-3.1-flash-lite',
-            contents=[content_input, base_prompt + f"\nVideo URL: {content_input}"]
-        )
+        response = _call_gemini_with_fallback([content_input, base_prompt + f"\nVideo URL: {content_input}"])
     elif input_type == 'audio_bytes':
         # SOLUSI: Gunakan Google Files API via Temporary File agar audio rekaman besar (hingga ratusan MB) tidak crash/kena batas payload!
         if "webm" in mime_type:
@@ -861,10 +874,7 @@ A: Answer 5.
                 file=tmp_path,
                 config=types.UploadFileConfig(mime_type=mime_type)
             )
-            response = client.models.generate_content(
-                model='gemini-3.1-flash-lite',
-                contents=[uploaded_file, base_prompt + "\n[AUDIO FILE ATTACHED - TRANSCRIBE AND ANALYZE FULLY]"]
-            )
+            response = _call_gemini_with_fallback([uploaded_file, base_prompt + "\n[AUDIO FILE ATTACHED - TRANSCRIBE AND ANALYZE FULLY]"])
         finally:
             if uploaded_file:
                 try:
@@ -877,36 +887,77 @@ A: Answer 5.
                 except Exception:
                     pass
     else: # text
-        response = client.models.generate_content(
-            model='gemini-3.1-flash-lite',
-            contents=base_prompt + f"\nCONTENT:\n{content_input}"
-        )
+        response = _call_gemini_with_fallback(base_prompt + f"\nCONTENT:\n{content_input}")
         
     return response.text
 
 def chat_with_video_agent(history: list, question: str, video_context: str, api_key: str):
+    import time
     client = genai.Client(api_key=api_key)
     target_lang = "Bahasa Indonesia" if st.session_state.ui_lang == "id" else "English"
-    system_instruction = f"""
-You are a dedicated AI Co-pilot Agent for this media/audio/video content. You have full context:
+    
+    # Safe trimming of context to prevent payload overflow
+    safe_context = (video_context or "").strip()[:50000]
+    
+    system_instruction = f"""You are a dedicated AI Co-pilot Agent for this media/audio/video content. You have full context:
 
-{video_context[:100000]}
+{safe_context}
 
 Rules:
-1. Answer questions accurately based on the context in {target_lang}.
+1. Answer questions accurately and helpfully based on the provided context in {target_lang}.
 2. Provide timestamps [MM:SS] or [HH:MM:SS] if asked when something occurred.
-3. Be professional, brilliant, and proactive.
-"""
-    formatted_contents = [system_instruction]
-    for msg in history:
-        formatted_contents.append(f"{msg['role'].upper()}: {msg['content']}")
-    formatted_contents.append(f"USER: {question}\nASSISTANT:")
+3. Be professional, brilliant, and proactive."""
+
+    # Build structured contents for multi-turn conversation
+    contents = []
+    # Include up to the last 10 messages from history to keep prompt lean & fast
+    recent_history = history[-10:] if history else []
+    for msg in recent_history:
+        # Avoid duplicating the current question if it was already appended to history
+        if msg.get("content") == question and msg.get("role") == "user":
+            continue
+        role = "user" if msg.get("role") == "user" else "model"
+        contents.append(types.Content(
+            role=role,
+            parts=[types.Part.from_text(text=msg.get("content", ""))]
+        ))
     
-    response = client.models.generate_content(
-        model='gemini-3.1-flash-lite',
-        contents="\n\n".join(formatted_contents)
+    # Append the current user question
+    contents.append(types.Content(
+        role="user",
+        parts=[types.Part.from_text(text=question)]
+    ))
+    
+    cfg = types.GenerateContentConfig(
+        system_instruction=system_instruction,
+        temperature=0.7
     )
-    return response.text
+    
+    # Dual-Engine Fallback Models with Auto-Retry against ServerError
+    candidate_models = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']
+    last_error = None
+    
+    for model_name in candidate_models:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=cfg
+                )
+                if response and response.text:
+                    return response.text
+            except Exception as e:
+                last_error = e
+                time.sleep(1) # Brief pause before retry or fallback
+                
+    # If all candidate models encounter ServerError or timeout, return graceful message
+    err_msg = (
+        "⚠️ Maaf kawan, server AI saat ini sedang mengalami lonjakan lalu lintas sesaat. Silakan coba tanyakan kembali beberapa detik lagi."
+        if st.session_state.ui_lang == "id"
+        else "⚠️ Sorry, the AI server is currently experiencing a temporary traffic spike. Please try asking again in a few moments."
+    )
+    return f"{err_msg}\n\n*(Info: {last_error})*"
 
 # --- SESSION STATE INITIALIZATION FOR APP ---
 if "transcript_data" not in st.session_state:
@@ -1765,12 +1816,15 @@ elif st.session_state.app_nav == "Intelligence":
                 with st.chat_message("assistant"):
                     with st.spinner("AI Agent is thinking..."):
                         context = st.session_state.formatted_transcript or st.session_state.summary_result
-                        reply = chat_with_video_agent(
-                            st.session_state.chat_history,
-                            active_prompt,
-                            context,
-                            api_key
-                        )
+                        try:
+                            reply = chat_with_video_agent(
+                                st.session_state.chat_history,
+                                active_prompt,
+                                context,
+                                api_key
+                            )
+                        except Exception as e:
+                            reply = f"⚠️ Terjadi kendala teknis saat memproses jawaban: {e}. Silakan tanyakan kembali."
                         st.markdown(reply)
                         st.session_state.chat_history.append({"role": "assistant", "content": reply})
 
