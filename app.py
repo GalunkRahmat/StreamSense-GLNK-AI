@@ -9,6 +9,8 @@ import streamlit as st
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api._errors import TranscriptsDisabled, NoTranscriptFound
 from gtts import gTTS
+from google import genai
+from google.genai import types
 
 # --- DATABASE & AUTHENTICATION SYSTEM ---
 DB_FILE = "users.db"
@@ -118,7 +120,7 @@ init_db()
 
 # --- STREAMLIT CONFIG & STYLING ---
 st.set_page_config(
-    page_title="StreamSense AI - Ultimate Video Intelligence",
+    page_title="StreamSense AI - Ultimate Video & Audio Intelligence",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -228,9 +230,9 @@ st.markdown("""
 # --- BILINGUAL DICTIONARY (ID & EN) ---
 TRANSLATIONS = {
     "id": {
-        "app_title": "StreamSense AI Ultimate Intelligence",
-        "app_sub": "Ubah video & live stream berjam-jam jadi Rangkuman Eksekutif, Peta Konsep Visual (Mind Map), Audio Podcast Suara AI, dan Kartu Belajar Cerdas.",
-        "login_sub": "Platform Intelijen Video & AI Agent Terlengkap.",
+        "app_title": "StreamSense AI Ultimate Video & Audio Studio",
+        "app_sub": "Platform Intelijen All-in-One: Ubah Video YouTube, Rekaman Audio Wawancara, Podcast, & Suara Langsung jadi Rangkuman Eksekutif, Mind Map, dan Audio AI.",
+        "login_sub": "Platform Intelijen Video, Audio & AI Agent Terlengkap.",
         "login_heading": "🔐 Masuk ke Akun",
         "username_label": "Username",
         "username_ph": "Masukkan username Anda",
@@ -246,33 +248,43 @@ TRANSLATIONS = {
         "status_label": "Status",
         "logout_btn": "🚪 Keluar",
         "nav_heading": "🧭 Menu Navigasi",
-        "nav_intel": "⚡ Intelijen Video & AI",
+        "nav_intel": "⚡ Intelijen Media & AI",
         "nav_admin": "👥 Pengelolaan User (Admin)",
         "ai_ready": "🟢 Gemini AI Agent: Siap & Aktif",
-        "current_video": "📺 Video Saat Ini",
-        "new_video_btn": "🔄 Analisis Video Baru",
+        "current_video": "🎧 Konten Sedang Dianalisis",
+        "new_video_btn": "🔄 Analisis Media Baru",
         "duration": "Durasi",
         "total_words": "Total Kata",
         "language": "Bahasa",
         "persona_label": "🎭 Pilih Gaya Rangkuman (Persona):",
         "target_lang_label": "🌐 Bahasa Hasil Rangkuman:",
-        "input_mode_label": "Pilih Metode Input:",
-        "mode_auto": "🔗 Link YouTube (Otomatis)",
-        "mode_manual": "📝 Tempel Teks Transkrip Manual",
+        "input_mode_label": "Pilih Sumber Konten:",
+        "mode_youtube": "🔗 Link YouTube",
+        "mode_audio_file": "📁 Upload File Audio (Wawancara/Podcast)",
+        "mode_live_mic": "🎙️ Rekam Suara Langsung (Mic)",
+        "mode_manual": "📝 Tempel Teks Transkrip",
         "url_ph": "https://www.youtube.com/watch?v=... atau https://www.youtube.com/live/...",
         "analyze_btn": "⚡ Analisis Sekarang",
         "url_invalid": "❌ Format URL YouTube tidak valid. Pastikan link benar.",
         "apikey_missing": "❌ Gemini API Key belum terpasang. Periksa sidebar atau secrets.",
-        "status_processing": "🚀 AI Agent sedang memproses seluruh tayangan...",
+        "audio_upload_label": "Unggah File Audio (MP3, WAV, M4A, AAC, OGG):",
+        "audio_upload_btn": "⚡ Analisis & Transkrip File Audio Ini",
+        "audio_empty": "Silakan pilih file audio terlebih dahulu.",
+        "mic_label": "🎙️ Rekam Suara Langsung:",
+        "mic_ph": "Bicaralah di depan mikrofon untuk merekam wawancara, rapat, atau ide...",
+        "mic_btn": "⚡ Analisis Rekaman Suara Ini",
+        "mic_empty": "Belum ada rekaman suara yang diambil.",
+        "status_processing": "🚀 AI Agent sedang menganalisis konten...",
+        "status_audio_processing": "🎧 AI sedang mendengarkan & mentranskrip rekaman audio...",
         "status_step1": "1️⃣ Memeriksa transkrip percakapan YouTube...",
         "status_step2": "2️⃣ Menganalisis konten & menyusun Mind Map serta Flashcards...",
         "status_direct": "ℹ️ Mengaktifkan Google Gemini Direct Video Engine...",
         "status_step3": "3️⃣ Menghasilkan Suara Narasi Audio Podcast AI...",
         "status_done": "✅ Analisis Selesai! Semua fitur telah aktif.",
-        "manual_label": "Tempelkan Teks Transkrip Video di sini:",
-        "manual_ph": "Tempel transkrip YouTube yang Anda salin di sini...",
-        "manual_title": "Judul / Topik Video (Opsional):",
-        "manual_btn": "⚡ Rangkum Transkrip Manual Ini",
+        "manual_label": "Tempelkan Teks Transkrip / Notulensi di sini:",
+        "manual_ph": "Tempel transkrip YouTube atau teks catatan di sini...",
+        "manual_title": "Judul / Topik Konten (Opsional):",
+        "manual_btn": "⚡ Rangkum Teks Manual Ini",
         "metric_duration": "⏱️ Total Durasi",
         "metric_words": "📝 Kata Terekam",
         "metric_reading": "☕ Waktu Baca Asli",
@@ -282,24 +294,24 @@ TRANSLATIONS = {
         "tab_mindmap": "🧠 Mind Map Visual",
         "tab_flashcards": "📇 Flashcards Belajar",
         "tab_agent": "🤖 Tanya AI Agent",
-        "tab_transcript": "📜 Transkrip & Ekspor",
+        "tab_transcript": "📜 Transkrip Percakapan",
         "audio_title": "🎧 Dengar Rangkuman Suara AI (Audio Recap)",
-        "audio_sub": "Dengarkan ringkasan inti video ini sambil beraktivitas, naik motor, atau santai tanpa harus membaca layar.",
+        "audio_sub": "Dengarkan ringkasan inti konten ini sambil beraktivitas, naik motor, atau santai tanpa harus membaca layar.",
         "audio_card_title": "🔊 Pemutar Suara Rangkuman AI",
-        "audio_card_sub": "Klik tombol play untuk mendengarkan narasi AI dari video ini:",
+        "audio_card_sub": "Klik tombol play untuk mendengarkan narasi AI:",
         "download_audio": "📥 Unduh Audio Rangkuman (.mp3)",
         "mindmap_title": "🧠 Peta Konsep Visual (Mind Map)",
-        "mindmap_sub": "Diagram alur pikiran yang memetakan ide utama dan sub-topik video secara grafis.",
+        "mindmap_sub": "Diagram alur pikiran yang memetakan ide utama dan sub-topik materi secara grafis.",
         "flashcards_title": "📇 Flashcards & Kuis Ujian Interaktif",
-        "flashcards_sub": "Uji pemahaman Anda terhadap materi video ini dengan kartu tanya jawab interaktif.",
-        "agent_title": "🤖 Diskusikan Video Ini dengan AI Agent",
-        "agent_sub": "AI Agent telah mempelajari seluruh materi video ini dan siap menjawab apa pun.",
+        "flashcards_sub": "Uji pemahaman Anda terhadap materi ini dengan kartu tanya jawab interaktif.",
+        "agent_title": "🤖 Diskusikan Konten Ini dengan AI Agent",
+        "agent_sub": "AI Agent telah mempelajari seluruh materi ini dan siap menjawab apa pun.",
         "quick_actions": "⚡ Pilihan Cepat (Klik untuk membuat):",
         "btn_twitter": "📱 Buat Thread Twitter/X",
         "btn_email": "📧 Buat Email Rangkuman Tim",
         "btn_quotes": "💬 Kutipan / Quotes Terbaik",
         "btn_quiz": "❓ Buat 5 Soal Kuis (Q&A)",
-        "chat_ph": "Tanyakan apa saja seputar video ini (misal: di menit berapa dia bahas X?)...",
+        "chat_ph": "Tanyakan apa saja seputar materi ini...",
         "export_title": "📥 Ekspor Hasil Rangkuman & Data",
         "download_md": "📄 Unduh Rangkuman Teks (.md)",
         "download_txt": "📜 Unduh Transkrip Lengkap (.txt)",
@@ -312,9 +324,9 @@ TRANSLATIONS = {
         "tab_manage_user": "⚙️ Kelola & Hapus User"
     },
     "en": {
-        "app_title": "StreamSense AI Ultimate Intelligence",
-        "app_sub": "Transform hours of YouTube videos & live streams into Executive Summaries, Visual Mind Maps, AI Audio Podcasts, and Smart Study Flashcards.",
-        "login_sub": "The Ultimate Video Intelligence & AI Agent Platform.",
+        "app_title": "StreamSense AI Ultimate Video & Audio Studio",
+        "app_sub": "All-in-One Media Intelligence: Turn YouTube Videos, Interview Audio, Podcasts, & Live Voice into Executive Summaries, Mind Maps, and AI Audio.",
+        "login_sub": "The Ultimate Video, Audio & AI Agent Platform.",
         "login_heading": "🔐 Account Login",
         "username_label": "Username",
         "username_ph": "Enter your username",
@@ -330,33 +342,43 @@ TRANSLATIONS = {
         "status_label": "Status",
         "logout_btn": "🚪 Logout",
         "nav_heading": "🧭 Navigation Menu",
-        "nav_intel": "⚡ Video Intelligence & AI",
+        "nav_intel": "⚡ Media Intelligence & AI",
         "nav_admin": "👥 User Management (Admin)",
         "ai_ready": "🟢 Gemini AI Agent: Ready & Active",
-        "current_video": "📺 Current Video",
-        "new_video_btn": "🔄 Analyze New Video",
+        "current_video": "🎧 Media Under Analysis",
+        "new_video_btn": "🔄 Analyze New Media",
         "duration": "Duration",
         "total_words": "Total Words",
         "language": "Language",
         "persona_label": "🎭 Select Summary Persona:",
         "target_lang_label": "🌐 Summary Output Language:",
-        "input_mode_label": "Select Input Method:",
-        "mode_auto": "🔗 YouTube Link (Automatic)",
-        "mode_manual": "📝 Paste Raw Transcript (Manual)",
+        "input_mode_label": "Select Content Source:",
+        "mode_youtube": "🔗 YouTube Link",
+        "mode_audio_file": "📁 Upload Audio File (Interview/Podcast)",
+        "mode_live_mic": "🎙️ Live Voice Recording (Mic)",
+        "mode_manual": "📝 Paste Raw Transcript",
         "url_ph": "https://www.youtube.com/watch?v=... or https://www.youtube.com/live/...",
         "analyze_btn": "⚡ Analyze Now",
         "url_invalid": "❌ Invalid YouTube URL format. Please verify the link.",
         "apikey_missing": "❌ Gemini API Key not found. Please check sidebar or secrets.",
-        "status_processing": "🚀 AI Agent is analyzing the full stream...",
+        "audio_upload_label": "Upload Audio File (MP3, WAV, M4A, AAC, OGG):",
+        "audio_upload_btn": "⚡ Transcribe & Analyze Audio File",
+        "audio_empty": "Please select an audio file first.",
+        "mic_label": "🎙️ Live Voice Recording:",
+        "mic_ph": "Speak into your microphone to record interviews, meetings, or thoughts...",
+        "mic_btn": "⚡ Analyze Live Voice Recording",
+        "mic_empty": "No voice recording captured yet.",
+        "status_processing": "🚀 AI Agent is analyzing media...",
+        "status_audio_processing": "🎧 AI is listening & transcribing audio recording...",
         "status_step1": "1️⃣ Checking YouTube transcript data...",
         "status_step2": "2️⃣ Analyzing content, generating Mind Map & Flashcards...",
         "status_direct": "ℹ️ Activating Google Gemini Direct Video Engine...",
         "status_step3": "3️⃣ Generating AI Audio Podcast Narration...",
         "status_done": "✅ Analysis Complete! All features are active.",
-        "manual_label": "Paste Transcript Text here:",
-        "manual_ph": "Paste copied transcript or text notes here...",
-        "manual_title": "Video Title / Topic (Optional):",
-        "manual_btn": "⚡ Summarize This Manual Transcript",
+        "manual_label": "Paste Transcript / Notes Text here:",
+        "manual_ph": "Paste copied transcript or notes here...",
+        "manual_title": "Content Title / Topic (Optional):",
+        "manual_btn": "⚡ Summarize This Manual Text",
         "metric_duration": "⏱️ Total Duration",
         "metric_words": "📝 Words Recorded",
         "metric_reading": "☕ Original Read Time",
@@ -366,24 +388,24 @@ TRANSLATIONS = {
         "tab_mindmap": "🧠 Visual Mind Map",
         "tab_flashcards": "📇 Study Flashcards",
         "tab_agent": "🤖 Chat with AI Agent",
-        "tab_transcript": "📜 Transcript & Export",
+        "tab_transcript": "📜 Spoken Transcript",
         "audio_title": "🎧 Listen to AI Voice Recap (Audio Podcast)",
         "audio_sub": "Listen to the executive summary while on the go, walking, or resting without looking at your screen.",
         "audio_card_title": "🔊 AI Voice Summary Player",
-        "audio_card_sub": "Click play to listen to the AI narration of this video:",
+        "audio_card_sub": "Click play to listen to the AI narration:",
         "download_audio": "📥 Download Audio (.mp3)",
         "mindmap_title": "🧠 Visual Concept Map (Mind Map)",
         "mindmap_sub": "Visual diagram mapping core concepts and sub-topics at a glance.",
         "flashcards_title": "📇 Interactive Study Flashcards & Quiz",
-        "flashcards_sub": "Test your mastery of this video material with interactive Q&A cards.",
-        "agent_title": "🤖 Discuss This Video with AI Agent",
-        "agent_sub": "The AI Agent has thoroughly analyzed this video and is ready to answer anything.",
+        "flashcards_sub": "Test your mastery of this material with interactive Q&A cards.",
+        "agent_title": "🤖 Discuss This Content with AI Agent",
+        "agent_sub": "The AI Agent has thoroughly analyzed this content and is ready to answer anything.",
         "quick_actions": "⚡ Quick Prompts (Click to create):",
         "btn_twitter": "📱 Create Twitter/X Thread",
         "btn_email": "📧 Draft Team Email Summary",
         "btn_quotes": "💬 Top Inspirational Quotes",
         "btn_quiz": "❓ 5 Q&A Quiz Questions",
-        "chat_ph": "Ask anything about this video (e.g. at what minute did he discuss X?)...",
+        "chat_ph": "Ask anything about this material...",
         "export_title": "📥 Export Summary & Raw Data",
         "download_md": "📄 Download Text Summary (.md)",
         "download_txt": "📜 Download Full Transcript (.txt)",
@@ -417,7 +439,6 @@ def t(key):
 if not st.session_state.logged_in:
     col_l1, col_l2, col_l3 = st.columns([1, 1.3, 1])
     with col_l2:
-        # Language Switcher on Login Page!
         col_lang1, col_lang2 = st.columns([2, 1.2])
         with col_lang2:
             login_lang = st.selectbox(
@@ -563,15 +584,27 @@ def parse_multi_section_output(raw_output: str):
     summary_text = raw_output
     mindmap_mermaid = ""
     flashcards_raw = ""
+    transcript_extracted = ""
     
-    if "```mermaid" in raw_output:
-        parts = raw_output.split("```mermaid")
-        summary_text = parts[0]
+    # Ekstrak Transkrip Lengkap jika ada penanda TRANSCRIPT_START
+    if "### TRANSCRIPT_START" in raw_output and "### TRANSCRIPT_END" in raw_output:
+        t_parts = raw_output.split("### TRANSCRIPT_START")
+        before_t = t_parts[0]
+        t_content = t_parts[1].split("### TRANSCRIPT_END")[0].strip()
+        after_t = t_parts[1].split("### TRANSCRIPT_END", 1)[1]
+        summary_text = before_t + after_t
+        transcript_extracted = t_content
+
+    # Ekstrak Mindmap
+    if "```mermaid" in summary_text:
+        parts = summary_text.split("```mermaid")
+        before_m = parts[0]
         rest = parts[1]
         if "```" in rest:
             mindmap_mermaid = rest.split("```")[0].strip()
-            summary_text += rest.split("```", 1)[1]
+            summary_text = before_m + rest.split("```", 1)[1]
             
+    # Ekstrak Flashcards
     if "### FLASHCARDS_START" in summary_text and "### FLASHCARDS_END" in summary_text:
         fc_parts = summary_text.split("### FLASHCARDS_START")
         main_summary = fc_parts[0]
@@ -579,21 +612,32 @@ def parse_multi_section_output(raw_output: str):
         summary_text = main_summary + fc_parts[1].split("### FLASHCARDS_END", 1)[1]
         flashcards_raw = fc_content
         
-    return summary_text.strip(), mindmap_mermaid, flashcards_raw
+    return summary_text.strip(), mindmap_mermaid, flashcards_raw, transcript_extracted
 
-def generate_comprehensive_intelligence(content_input: str, is_url: bool, tone_mode: str, target_lang: str, api_key: str):
-    from google import genai
+def generate_comprehensive_intelligence(content_input, input_type: str, tone_mode: str, target_lang: str, api_key: str, mime_type: str = "audio/mp3"):
+    """
+    Menghasilkan Analisis Lengkap:
+    input_type: 'url', 'text', atau 'audio_bytes'
+    """
     client = genai.Client(api_key=api_key)
     
     base_prompt = f"""
-You are a World-Class Video Intelligence AI Agent. Analyze the following video material and generate an exhaustive, structured intelligence report strictly in language: **{target_lang}**.
-Adapt your writing persona and style to: **{tone_mode}**.
+You are a World-Class Media Intelligence & Audio Transcription AI Agent.
+Analyze the provided content (YouTube video, audio recording of interview/meeting/podcast, or transcript).
+Target Language for entire report: **{target_lang}**.
+Writing Persona & Tone: **{tone_mode}**.
 
-Provide output with 3 mandatory sections:
+Provide output with 4 distinct sections:
 
-# SECTION 1: MAIN INTELLIGENCE REPORT
+# SECTION 1: FULL VERBATIM / DIALOGUE TRANSCRIPT (Enclosed in markers)
+### TRANSCRIPT_START
+(Transcribe the spoken audio/content clearly. If multiple speakers like Reporter vs Interviewee or Host vs Guest are present, identify them e.g. [Reporter / Pewawancara]: ... and [Narasumber / Guest]: ... with timestamps where possible).
+### TRANSCRIPT_END
+
+---
+# SECTION 2: MAIN EXECUTIVE INTELLIGENCE REPORT
 # 📋 EXECUTIVE SUMMARY (TL;DR)
-- High-level overview of the video in 2-3 deep, elegant paragraphs.
+- High-level overview of the recording/interview in 2-3 deep, elegant paragraphs.
 
 # 🎯 KEY TAKEAWAYS & CRITICAL INSIGHTS
 - Minimum 5 core valuable points with format: **[Key Topic]**: Detailed explanation.
@@ -602,13 +646,13 @@ Provide output with 3 mandatory sections:
 - Timestamps (format [MM:SS] or [HH:MM:SS]) with specific topic discussed.
 
 # ⚡ DECISIONS, CONCLUSIONS & ACTION ITEMS
-- Key takeaways, conclusions and actionable checklist.
+- Key takeaways, interview conclusions, and actionable checklist.
 
 ---
-# SECTION 2: VISUAL CONCEPT MAP (Must be in mermaid code block)
+# SECTION 3: VISUAL CONCEPT MAP (Must be in mermaid code block)
 ```mermaid
 graph TD
-    A["Core Video Topic"] --> B["Key Point 1"]
+    A["Core Topic"] --> B["Key Point 1"]
     A --> C["Key Point 2"]
     A --> D["Key Point 3"]
     B --> B1["Detail"]
@@ -618,7 +662,7 @@ graph TD
 ```
 
 ---
-# SECTION 3: INTERACTIVE FLASHCARDS (Enclosed in markers)
+# SECTION 4: INTERACTIVE FLASHCARDS (Enclosed in markers)
 ### FLASHCARDS_START
 Q: Question 1 about key insight?
 A: Comprehensive concise answer.
@@ -635,35 +679,37 @@ A: Answer 4.
 Q: Question 5?
 A: Answer 5.
 ### FLASHCARDS_END
-
-VIDEO CONTENT:
 """
     
-    if is_url:
+    if input_type == 'url':
         response = client.models.generate_content(
             model='gemini-3.1-flash-lite',
             contents=[content_input, base_prompt + f"\nVideo URL: {content_input}"]
         )
-    else:
+    elif input_type == 'audio_bytes':
+        audio_part = types.Part.from_bytes(data=content_input, mime_type=mime_type)
         response = client.models.generate_content(
             model='gemini-3.1-flash-lite',
-            contents=base_prompt + f"\n{content_input}"
+            contents=[audio_part, base_prompt + "\n[AUDIO FILE ATTACHED - TRANSCRIBE AND ANALYZE FULLY]"]
+        )
+    else: # text
+        response = client.models.generate_content(
+            model='gemini-3.1-flash-lite',
+            contents=base_prompt + f"\nCONTENT:\n{content_input}"
         )
         
     return response.text
 
 def chat_with_video_agent(history: list, question: str, video_context: str, api_key: str):
-    from google import genai
     client = genai.Client(api_key=api_key)
-    
     target_lang = "Bahasa Indonesia" if st.session_state.ui_lang == "id" else "English"
     system_instruction = f"""
-You are a dedicated AI Video Co-pilot Agent. You have full context of this video:
+You are a dedicated AI Co-pilot Agent for this media/audio/video content. You have full context:
 
 {video_context[:100000]}
 
 Rules:
-1. Answer questions accurately based on the video context in {target_lang}.
+1. Answer questions accurately based on the context in {target_lang}.
 2. Provide timestamps [MM:SS] or [HH:MM:SS] if asked when something occurred.
 3. Be professional, brilliant, and proactive.
 """
@@ -704,7 +750,6 @@ if "formatted_transcript" not in st.session_state:
 with st.sidebar:
     st.markdown("### ⚡ StreamSense AI")
     
-    # LANGUAGE TOGGLE IN SIDEBAR!
     lang_choice = st.selectbox(
         "🌐 Language / Bahasa:",
         ["🇮🇩 Bahasa Indonesia", "🇬🇧 English"],
@@ -757,9 +802,12 @@ with st.sidebar:
     
     if st.session_state.app_nav == "Intelligence" and st.session_state.video_id:
         st.markdown(f"#### {t('current_video')}")
-        if st.session_state.video_id != "manual":
+        if st.session_state.video_id not in ["manual", "audio_file", "live_mic"]:
             st.image(f"https://img.youtube.com/vi/{st.session_state.video_id}/hqdefault.jpg", use_container_width=True)
             st.markdown(f"**Video ID:** `{st.session_state.video_id}`")
+        else:
+            st.markdown(f"**Media:** `{st.session_state.video_url}`")
+            
         if st.session_state.stats:
             st.markdown(f"- ⏱️ **{t('duration')}:** {st.session_state.stats.get('duration', '-')}")
             st.markdown(f"- 📝 **{t('total_words')}:** {st.session_state.stats.get('words', 0):,}")
@@ -872,7 +920,7 @@ if st.session_state.app_nav == "AdminPanel" and st.session_state.role == "Admin"
                     st.error(msg)
 
 # ========================================================
-# VIEW 2: YOUTUBE INTELLIGENCE & AI AGENT
+# VIEW 2: MEDIA INTELLIGENCE & AI AGENT
 # ========================================================
 elif st.session_state.app_nav == "Intelligence":
     st.markdown(f"""
@@ -882,7 +930,7 @@ elif st.session_state.app_nav == "Intelligence":
     </div>
     """, unsafe_allow_html=True)
 
-    # --- INPUT SECTION (If no video analyzed yet) ---
+    # --- INPUT SECTION (If no content analyzed yet) ---
     if not st.session_state.summary_result:
         col_c1, col_c2 = st.columns([1.5, 1])
         with col_c1:
@@ -902,10 +950,11 @@ elif st.session_state.app_nav == "Intelligence":
                 index=0 if st.session_state.ui_lang == "id" else 1
             )
             
-        input_modes = [t("mode_auto"), t("mode_manual")]
+        input_modes = [t("mode_youtube"), t("mode_audio_file"), t("mode_live_mic"), t("mode_manual")]
         input_mode = st.radio(t("input_mode_label"), input_modes, horizontal=True)
         
-        if input_mode == t("mode_auto"):
+        # --- MODE 1: YOUTUBE LINK ---
+        if input_mode == t("mode_youtube"):
             col_input, col_btn = st.columns([4, 1.2])
             with col_input:
                 url_input = st.text_input(
@@ -949,12 +998,12 @@ elif st.session_state.app_nav == "Intelligence":
                             formatted_transcript = "\n".join(formatted_lines)
                             
                             st.write(t("status_step2"))
-                            raw_output = generate_comprehensive_intelligence(formatted_transcript, False, tone_mode, target_lang, api_key)
+                            raw_output = generate_comprehensive_intelligence(formatted_transcript, 'text', tone_mode, target_lang, api_key)
                         else:
                             st.write(t("status_direct"))
                             st.write(t("status_step2"))
                             try:
-                                raw_output = generate_comprehensive_intelligence(url_input, True, tone_mode, target_lang, api_key)
+                                raw_output = generate_comprehensive_intelligence(url_input, 'url', tone_mode, target_lang, api_key)
                                 formatted_transcript = f"Analyzed directly from: {url_input}"
                                 st.session_state.stats = {
                                     "duration": "AI Detected",
@@ -966,11 +1015,11 @@ elif st.session_state.app_nav == "Intelligence":
                                 
                         if raw_output:
                             st.write(t("status_step3"))
-                            summary_text, mindmap_mermaid, flashcards_raw = parse_multi_section_output(raw_output)
+                            summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
                             audio_bytes = generate_audio_speech(summary_text, target_lang)
                             
                             st.session_state.transcript_data = data
-                            st.session_state.formatted_transcript = formatted_transcript
+                            st.session_state.formatted_transcript = extracted_t or formatted_transcript
                             st.session_state.summary_result = summary_text
                             st.session_state.mindmap_mermaid = mindmap_mermaid
                             st.session_state.flashcards_raw = flashcards_raw
@@ -981,12 +1030,107 @@ elif st.session_state.app_nav == "Intelligence":
                             status.update(label=t("status_done"), state="complete")
                             st.rerun()
                         else:
-                            status.update(label="❌ Failed. Please try manual transcript.", state="error")
+                            status.update(label="❌ Failed.", state="error")
+
+        # --- MODE 2: UPLOAD AUDIO FILE (PODCAST/INTERVIEW/MEETING) ---
+        elif input_mode == t("mode_audio_file"):
+            st.markdown(f"#### 📁 {t('audio_upload_label')}")
+            uploaded_audio = st.file_uploader(
+                "Upload Audio",
+                type=["mp3", "wav", "m4a", "ogg", "aac"],
+                label_visibility="collapsed"
+            )
+            
+            if st.button(t("audio_upload_btn"), type="primary"):
+                if not uploaded_audio:
+                    st.error(t("audio_empty"))
+                elif not api_key:
+                    st.error(t("apikey_missing"))
+                else:
+                    with st.status(t("status_audio_processing"), expanded=True) as status:
+                        st.write("1️⃣ Membaca file audio rekaman...")
+                        audio_data = uploaded_audio.read()
+                        
+                        ext = uploaded_audio.name.split(".")[-1].lower()
+                        mime_lookup = {
+                            "mp3": "audio/mp3",
+                            "wav": "audio/wav",
+                            "m4a": "audio/m4a",
+                            "ogg": "audio/ogg",
+                            "aac": "audio/aac"
+                        }
+                        mime_type = mime_lookup.get(ext, "audio/mp3")
+                        
+                        st.write("2️⃣ Google Gemini Multimodal sedang mendengarkan & mentranskrip dialog...")
+                        raw_output = generate_comprehensive_intelligence(audio_data, 'audio_bytes', tone_mode, target_lang, api_key, mime_type)
+                        
+                        if raw_output:
+                            st.write(t("status_step3"))
+                            summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
+                            ai_audio_recap = generate_audio_speech(summary_text, target_lang)
                             
+                            st.session_state.transcript_data = None
+                            st.session_state.formatted_transcript = extracted_t or "Transkrip audio selesai dianalisis."
+                            st.session_state.summary_result = summary_text
+                            st.session_state.mindmap_mermaid = mindmap_mermaid
+                            st.session_state.flashcards_raw = flashcards_raw
+                            st.session_state.audio_bytes = ai_audio_recap
+                            st.session_state.video_id = "audio_file"
+                            st.session_state.video_url = uploaded_audio.name
+                            st.session_state.stats = {
+                                "duration": "File Audio",
+                                "words": len(summary_text.split()),
+                                "lang": target_lang
+                            }
+                            status.update(label=t("status_done"), state="complete")
+                            st.rerun()
+
+        # --- MODE 3: LIVE MICROPHONE RECORDING ---
+        elif input_mode == t("mode_live_mic"):
+            st.markdown(f"#### 🎙️ {t('mic_label')}")
+            st.caption(t("mic_ph"))
+            
+            # STREAMLIT NATIVE AUDIO INPUT
+            mic_audio = st.audio_input(t("mic_label"), label_visibility="collapsed")
+            
+            if st.button(t("mic_btn"), type="primary"):
+                if not mic_audio:
+                    st.error(t("mic_empty"))
+                elif not api_key:
+                    st.error(t("apikey_missing"))
+                else:
+                    with st.status(t("status_audio_processing"), expanded=True) as status:
+                        st.write("1️⃣ Mengambil rekaman suara mikrofon...")
+                        audio_data = mic_audio.read()
+                        
+                        st.write("2️⃣ Google Gemini AI sedang mendengarkan & menyusun notulensi percakapan...")
+                        raw_output = generate_comprehensive_intelligence(audio_data, 'audio_bytes', tone_mode, target_lang, api_key, "audio/wav")
+                        
+                        if raw_output:
+                            st.write(t("status_step3"))
+                            summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
+                            ai_audio_recap = generate_audio_speech(summary_text, target_lang)
+                            
+                            st.session_state.transcript_data = None
+                            st.session_state.formatted_transcript = extracted_t or "Transkrip rekaman suara langsung."
+                            st.session_state.summary_result = summary_text
+                            st.session_state.mindmap_mermaid = mindmap_mermaid
+                            st.session_state.flashcards_raw = flashcards_raw
+                            st.session_state.audio_bytes = ai_audio_recap
+                            st.session_state.video_id = "live_mic"
+                            st.session_state.video_url = f"Live Voice ({datetime.now().strftime('%H:%M:%S')})"
+                            st.session_state.stats = {
+                                "duration": "Live Mic",
+                                "words": len(summary_text.split()),
+                                "lang": target_lang
+                            }
+                            status.update(label=t("status_done"), state="complete")
+                            st.rerun()
+
+        # --- MODE 4: MANUAL TEXT ---
         else:
-            # MODE MANUAL
             manual_text = st.text_area(t("manual_label"), height=250, placeholder=t("manual_ph"))
-            manual_title = st.text_input(t("manual_title"), placeholder="e.g. Business Strategy Lecture")
+            manual_title = st.text_input(t("manual_title"), placeholder="e.g. Business Strategy Meeting")
             
             if st.button(t("manual_btn"), type="primary"):
                 if not manual_text.strip():
@@ -995,8 +1139,8 @@ elif st.session_state.app_nav == "Intelligence":
                     st.error(t("apikey_missing"))
                 else:
                     with st.spinner("Analyzing..."):
-                        raw_output = generate_comprehensive_intelligence(manual_text, False, tone_mode, target_lang, api_key)
-                        summary_text, mindmap_mermaid, flashcards_raw = parse_multi_section_output(raw_output)
+                        raw_output = generate_comprehensive_intelligence(manual_text, 'text', tone_mode, target_lang, api_key)
+                        summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
                         audio_bytes = generate_audio_speech(summary_text, target_lang)
                         
                         st.session_state.transcript_data = None
@@ -1119,16 +1263,16 @@ elif st.session_state.app_nav == "Intelligence":
             quick_query = None
             with q_cols[0]:
                 if st.button(t("btn_twitter"), use_container_width=True):
-                    quick_query = "Create a captivating 5-7 tweet Twitter/X thread based on this video!" if st.session_state.ui_lang == "en" else "Buatkan thread Twitter/X sebanyak 5-7 tweet yang memikat berdasarkan inti video ini!"
+                    quick_query = "Create a captivating 5-7 tweet Twitter/X thread based on this content!" if st.session_state.ui_lang == "en" else "Buatkan thread Twitter/X sebanyak 5-7 tweet yang memikat berdasarkan inti konten ini!"
             with q_cols[1]:
                 if st.button(t("btn_email"), use_container_width=True):
-                    quick_query = "Draft a professional team email summary of decisions and insights from this video." if st.session_state.ui_lang == "en" else "Buatkan draf email profesional untuk tim yang menjelaskan kesimpulan dan keputusan dari video ini."
+                    quick_query = "Draft a professional team email summary of decisions and insights from this content." if st.session_state.ui_lang == "en" else "Buatkan draf email profesional untuk tim yang menjelaskan kesimpulan dan keputusan dari konten ini."
             with q_cols[2]:
                 if st.button(t("btn_quotes"), use_container_width=True):
                     quick_query = "Extract 3-5 best inspirational quotes from the speaker with timestamps!" if st.session_state.ui_lang == "en" else "Kutipkan 3-5 pernyataan terbaik dan paling menginspirasi dari pembicara beserta timestamp-nya!"
             with q_cols[3]:
                 if st.button(t("btn_quiz"), use_container_width=True):
-                    quick_query = "Generate 5 important quiz Q&A questions to test audience mastery of this video." if st.session_state.ui_lang == "en" else "Buatkan 5 pertanyaan dan jawaban penting untuk menguji pemahaman penonton atas video ini."
+                    quick_query = "Generate 5 important quiz Q&A questions to test audience mastery of this material." if st.session_state.ui_lang == "en" else "Buatkan 5 pertanyaan dan jawaban penting untuk menguji pemahaman atas materi ini."
 
             for msg in st.session_state.chat_history:
                 with st.chat_message(msg["role"]):
@@ -1193,4 +1337,4 @@ elif st.session_state.app_nav == "Intelligence":
                 """, unsafe_allow_html=True)
             else:
                 if st.session_state.formatted_transcript:
-                    st.text_area("Context:", st.session_state.formatted_transcript, height=200)
+                    st.text_area("Full Dialogue / Transcript:", st.session_state.formatted_transcript, height=350)
