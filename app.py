@@ -213,6 +213,15 @@ st.markdown("""
         margin-bottom: 1.5rem;
     }
     
+    .edit-box-card {
+        background: rgba(30, 41, 59, 0.85);
+        border: 1px solid #818cf8;
+        border-radius: 16px;
+        padding: 1.5rem;
+        margin-top: 1.5rem;
+        margin-bottom: 1.5rem;
+    }
+    
     .transcript-box {
         max-height: 520px;
         overflow-y: auto;
@@ -294,7 +303,7 @@ TRANSLATIONS = {
         "tab_mindmap": "🧠 Mind Map Visual",
         "tab_flashcards": "📇 Flashcards Belajar",
         "tab_agent": "🤖 Tanya AI Agent",
-        "tab_transcript": "📜 Transkrip Percakapan",
+        "tab_transcript": "📜 Transkrip & Edit Teks",
         "audio_title": "🎧 Dengar Rangkuman Suara AI (Audio Recap)",
         "audio_sub": "Dengarkan ringkasan inti konten ini sambil beraktivitas, naik motor, atau santai tanpa harus membaca layar.",
         "audio_card_title": "🔊 Pemutar Suara Rangkuman AI",
@@ -317,6 +326,10 @@ TRANSLATIONS = {
         "download_txt": "📜 Unduh Transkrip Lengkap (.txt)",
         "search_transcript": "🔍 Cari kata kunci percakapan:",
         "search_ph": "Ketik kata yang ingin Anda cari...",
+        "edit_transcript_title": "✏️ Edit & Koreksi Teks Transkrip (Koreksi Suara)",
+        "edit_transcript_sub": "Khawatir ada kata, nama narasumber, atau istilah yang salah tangkap akibat suara bising? Edit langsung teks transkrip di bawah ini lalu klik tombol perbarui!",
+        "btn_regenerate_summary": "🔄 Perbarui Rangkuman & Mind Map dari Teks Koreksi Ini",
+        "msg_regenerated": "✅ Berhasil! Rangkuman, Mind Map, Flashcards, dan Audio Narasi telah diperbarui sesuai hasil koreksi Anda.",
         "admin_title": "👥 Panel Pengelolaan User",
         "admin_sub": "Kelola akun pengguna, hak akses, dan keamanan platform StreamSense AI secara mandiri.",
         "tab_users": "📋 Daftar Semua User",
@@ -388,7 +401,7 @@ TRANSLATIONS = {
         "tab_mindmap": "🧠 Visual Mind Map",
         "tab_flashcards": "📇 Study Flashcards",
         "tab_agent": "🤖 Chat with AI Agent",
-        "tab_transcript": "📜 Spoken Transcript",
+        "tab_transcript": "📜 Transcript & Text Editor",
         "audio_title": "🎧 Listen to AI Voice Recap (Audio Podcast)",
         "audio_sub": "Listen to the executive summary while on the go, walking, or resting without looking at your screen.",
         "audio_card_title": "🔊 AI Voice Summary Player",
@@ -411,6 +424,10 @@ TRANSLATIONS = {
         "download_txt": "📜 Download Full Transcript (.txt)",
         "search_transcript": "🔍 Search spoken dialogue:",
         "search_ph": "Type keyword to find...",
+        "edit_transcript_title": "✏️ Edit & Correct Spoken Transcript",
+        "edit_transcript_sub": "Worried about noisy audio, misheard speaker names, or technical terms? Edit the transcript below and update your summary instantly!",
+        "btn_regenerate_summary": "🔄 Update Summary & Mind Map from This Edited Text",
+        "msg_regenerated": "✅ Success! Summary, Mind Map, Flashcards, and Audio Narration have been refreshed with your corrected text.",
         "admin_title": "👥 User Management Panel",
         "admin_sub": "Manage users, access permissions, and security for the StreamSense AI platform.",
         "tab_users": "📋 All Registered Users",
@@ -430,6 +447,10 @@ if "role" not in st.session_state:
     st.session_state.role = None
 if "app_nav" not in st.session_state:
     st.session_state.app_nav = "Intelligence"
+if "selected_tone" not in st.session_state:
+    st.session_state.selected_tone = "👔 Eksekutif & Bisnis"
+if "selected_target_lang" not in st.session_state:
+    st.session_state.selected_target_lang = "Bahasa Indonesia"
 
 def t(key):
     lang = st.session_state.get("ui_lang", "id")
@@ -586,7 +607,6 @@ def parse_multi_section_output(raw_output: str):
     flashcards_raw = ""
     transcript_extracted = ""
     
-    # Ekstrak Transkrip Lengkap jika ada penanda TRANSCRIPT_START
     if "### TRANSCRIPT_START" in raw_output and "### TRANSCRIPT_END" in raw_output:
         t_parts = raw_output.split("### TRANSCRIPT_START")
         before_t = t_parts[0]
@@ -595,7 +615,6 @@ def parse_multi_section_output(raw_output: str):
         summary_text = before_t + after_t
         transcript_extracted = t_content
 
-    # Ekstrak Mindmap
     if "```mermaid" in summary_text:
         parts = summary_text.split("```mermaid")
         before_m = parts[0]
@@ -604,7 +623,6 @@ def parse_multi_section_output(raw_output: str):
             mindmap_mermaid = rest.split("```")[0].strip()
             summary_text = before_m + rest.split("```", 1)[1]
             
-    # Ekstrak Flashcards
     if "### FLASHCARDS_START" in summary_text and "### FLASHCARDS_END" in summary_text:
         fc_parts = summary_text.split("### FLASHCARDS_START")
         main_summary = fc_parts[0]
@@ -615,10 +633,6 @@ def parse_multi_section_output(raw_output: str):
     return summary_text.strip(), mindmap_mermaid, flashcards_raw, transcript_extracted
 
 def generate_comprehensive_intelligence(content_input, input_type: str, tone_mode: str, target_lang: str, api_key: str, mime_type: str = "audio/mp3"):
-    """
-    Menghasilkan Analisis Lengkap:
-    input_type: 'url', 'text', atau 'audio_bytes'
-    """
     client = genai.Client(api_key=api_key)
     
     base_prompt = f"""
@@ -941,6 +955,7 @@ elif st.session_state.app_nav == "Intelligence":
                 "👶 ELI5 (Explain Like I'm 5)" if st.session_state.ui_lang == "en" else "👶 ELI5 (Jelaskan Sederhana)"
             ]
             tone_mode = st.selectbox(t("persona_label"), personas)
+            st.session_state.selected_tone = tone_mode
             
         with col_c2:
             target_langs = ["Bahasa Indonesia", "English", "Arabic", "Japanese"]
@@ -949,6 +964,7 @@ elif st.session_state.app_nav == "Intelligence":
                 target_langs,
                 index=0 if st.session_state.ui_lang == "id" else 1
             )
+            st.session_state.selected_target_lang = target_lang
             
         input_modes = [t("mode_youtube"), t("mode_audio_file"), t("mode_live_mic"), t("mode_manual")]
         input_mode = st.radio(t("input_mode_label"), input_modes, horizontal=True)
@@ -1090,7 +1106,6 @@ elif st.session_state.app_nav == "Intelligence":
             st.markdown(f"#### 🎙️ {t('mic_label')}")
             st.caption(t("mic_ph"))
             
-            # STREAMLIT NATIVE AUDIO INPUT
             mic_audio = st.audio_input(t("mic_label"), label_visibility="collapsed")
             
             if st.button(t("mic_btn"), type="primary"):
@@ -1298,7 +1313,50 @@ elif st.session_state.app_nav == "Intelligence":
                         st.markdown(reply)
                         st.session_state.chat_history.append({"role": "assistant", "content": reply})
 
+        # --- TAB 6: TRANSCRIPT & LIVE TEXT EDITOR ---
         with tab_transcript:
+            st.markdown(f"### {t('tab_transcript')}")
+            
+            # --- FITUR EDIT & KOREKSI TRANSKRIP ---
+            st.markdown(f"""
+            <div class="edit-box-card">
+                <h4>{t('edit_transcript_title')}</h4>
+                <p style="color:#94a3b8; font-size:0.9rem;">{t('edit_transcript_sub')}</p>
+            </div>
+            """, unsafe_allow_html=True)
+            
+            corrected_text = st.text_area(
+                "Transcript Editor:",
+                value=st.session_state.formatted_transcript,
+                height=320,
+                label_visibility="collapsed"
+            )
+            
+            if st.button(t("btn_regenerate_summary"), type="primary", use_container_width=True):
+                if not corrected_text.strip():
+                    st.error("Text cannot be empty.")
+                elif not api_key:
+                    st.error(t("apikey_missing"))
+                else:
+                    with st.spinner("AI sedang menganalisis ulang teks yang sudah Anda koreksi..."):
+                        cur_tone = st.session_state.get("selected_tone", "👔 Eksekutif & Bisnis")
+                        cur_lang = st.session_state.get("selected_target_lang", "Bahasa Indonesia")
+                        
+                        raw_output = generate_comprehensive_intelligence(corrected_text, 'text', cur_tone, cur_lang, api_key)
+                        summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
+                        new_audio = generate_audio_speech(summary_text, cur_lang)
+                        
+                        st.session_state.formatted_transcript = corrected_text
+                        st.session_state.summary_result = summary_text
+                        st.session_state.mindmap_mermaid = mindmap_mermaid
+                        st.session_state.flashcards_raw = flashcards_raw
+                        st.session_state.audio_bytes = new_audio
+                        st.session_state.stats["words"] = len(corrected_text.split())
+                        
+                        st.success(t("msg_regenerated"))
+                        st.rerun()
+
+            st.markdown("---")
             st.markdown(f"### {t('export_title')}")
             col_dl1, col_dl2 = st.columns(2)
             with col_dl1:
@@ -1318,10 +1376,10 @@ elif st.session_state.app_nav == "Intelligence":
                     use_container_width=True
                 )
                 
-            st.markdown("---")
-            st.markdown(f"### {t('tab_transcript')}")
             if st.session_state.transcript_data:
-                search_query = st.text_input(t("search_transcript"), placeholder=t("search_ph"))
+                st.markdown("---")
+                st.markdown(f"#### {t('search_transcript')}")
+                search_query = st.text_input(t("search_transcript"), placeholder=t("search_ph"), label_visibility="collapsed")
                 results = []
                 for item in st.session_state.transcript_data:
                     text = item['text'].replace('\n', ' ')
@@ -1335,6 +1393,3 @@ elif st.session_state.app_nav == "Intelligence":
                     {'<br>'.join(results)}
                 </div>
                 """, unsafe_allow_html=True)
-            else:
-                if st.session_state.formatted_transcript:
-                    st.text_area("Full Dialogue / Transcript:", st.session_state.formatted_transcript, height=350)
