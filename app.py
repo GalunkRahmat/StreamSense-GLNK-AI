@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import io
+import tempfile
 import sqlite3
 import hashlib
 from datetime import datetime, timedelta
@@ -632,7 +633,7 @@ def parse_multi_section_output(raw_output: str):
         
     return summary_text.strip(), mindmap_mermaid, flashcards_raw, transcript_extracted
 
-def generate_comprehensive_intelligence(content_input, input_type: str, tone_mode: str, target_lang: str, api_key: str, mime_type: str = "audio/mp3"):
+def generate_comprehensive_intelligence(content_input, input_type: str, tone_mode: str, target_lang: str, api_key: str, mime_type: str = "audio/wav"):
     client = genai.Client(api_key=api_key)
     
     base_prompt = f"""
@@ -701,11 +702,34 @@ A: Answer 5.
             contents=[content_input, base_prompt + f"\nVideo URL: {content_input}"]
         )
     elif input_type == 'audio_bytes':
-        audio_part = types.Part.from_bytes(data=content_input, mime_type=mime_type)
-        response = client.models.generate_content(
-            model='gemini-3.1-flash-lite',
-            contents=[audio_part, base_prompt + "\n[AUDIO FILE ATTACHED - TRANSCRIBE AND ANALYZE FULLY]"]
-        )
+        # SOLUSI: Gunakan Google Files API via Temporary File agar audio rekaman besar (hingga ratusan MB) tidak crash/kena batas payload!
+        ext = ".wav" if "wav" in mime_type else ".mp3"
+        tmp_path = None
+        uploaded_file = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tf:
+                tf.write(content_input)
+                tmp_path = tf.name
+                
+            uploaded_file = client.files.upload(
+                file=tmp_path,
+                config=types.UploadFileConfig(mime_type=mime_type)
+            )
+            response = client.models.generate_content(
+                model='gemini-3.1-flash-lite',
+                contents=[uploaded_file, base_prompt + "\n[AUDIO FILE ATTACHED - TRANSCRIBE AND ANALYZE FULLY]"]
+            )
+        finally:
+            if uploaded_file:
+                try:
+                    client.files.delete(name=uploaded_file.name)
+                except Exception:
+                    pass
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except Exception:
+                    pass
     else: # text
         response = client.models.generate_content(
             model='gemini-3.1-flash-lite',
@@ -1077,9 +1101,13 @@ elif st.session_state.app_nav == "Intelligence":
                         }
                         mime_type = mime_lookup.get(ext, "audio/mp3")
                         
-                        st.write("2️⃣ Google Gemini Multimodal sedang mendengarkan & mentranskrip dialog...")
-                        raw_output = generate_comprehensive_intelligence(audio_data, 'audio_bytes', tone_mode, target_lang, api_key, mime_type)
-                        
+                        st.write("2️⃣ Mengirim audio ke Google Cloud Files API & Menganalisis percakapan...")
+                        try:
+                            raw_output = generate_comprehensive_intelligence(audio_data, 'audio_bytes', tone_mode, target_lang, api_key, mime_type)
+                        except Exception as e:
+                            raw_output = None
+                            st.error(f"Gagal memproses audio: {e}")
+                            
                         if raw_output:
                             st.write(t("status_step3"))
                             summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
@@ -1100,6 +1128,8 @@ elif st.session_state.app_nav == "Intelligence":
                             }
                             status.update(label=t("status_done"), state="complete")
                             st.rerun()
+                        else:
+                            status.update(label="❌ Gagal memproses audio.", state="error")
 
         # --- MODE 3: LIVE MICROPHONE RECORDING ---
         elif input_mode == t("mode_live_mic"):
@@ -1118,9 +1148,13 @@ elif st.session_state.app_nav == "Intelligence":
                         st.write("1️⃣ Mengambil rekaman suara mikrofon...")
                         audio_data = mic_audio.read()
                         
-                        st.write("2️⃣ Google Gemini AI sedang mendengarkan & menyusun notulensi percakapan...")
-                        raw_output = generate_comprehensive_intelligence(audio_data, 'audio_bytes', tone_mode, target_lang, api_key, "audio/wav")
-                        
+                        st.write("2️⃣ Mengunggah ke Google Cloud Files API & Menganalisis seluruh rekaman...")
+                        try:
+                            raw_output = generate_comprehensive_intelligence(audio_data, 'audio_bytes', tone_mode, target_lang, api_key, "audio/wav")
+                        except Exception as e:
+                            raw_output = None
+                            st.error(f"Gagal menganalisis suara mikrofon: {e}")
+                            
                         if raw_output:
                             st.write(t("status_step3"))
                             summary_text, mindmap_mermaid, flashcards_raw, extracted_t = parse_multi_section_output(raw_output)
@@ -1141,6 +1175,8 @@ elif st.session_state.app_nav == "Intelligence":
                             }
                             status.update(label=t("status_done"), state="complete")
                             st.rerun()
+                        else:
+                            status.update(label="❌ Gagal memproses rekaman suara.", state="error")
 
         # --- MODE 4: MANUAL TEXT ---
         else:
