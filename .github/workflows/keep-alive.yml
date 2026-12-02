@@ -1,0 +1,23 @@
+name: Keep StreamSense AI Awake
+
+on:
+  schedule:
+    # Berjalan otomatis setiap 6 jam sekali (sebelum batas tidur 12 jam Streamlit Cloud)
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # Memungkinkan dijalankan manual kapan saja dari tab Actions di GitHub
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/keep-alive.yml'
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake up and keep StreamSense AI awake
+        uses: gpenessot/streamlit-keep-alive@v1
+        with:
+          app-urls: |
+            https://streamsense-glnk.streamlit.app
+          timeout: 90
